@@ -1,4 +1,4 @@
-from libs.objects_for_testing_the_file_system.range_of_values import RangeOfValues
+from libs.objects_for_testing_the_file_system.limiters.range_of_values import RangeOfValues
 
 from gurux_dlms.objects import GXDLMSRegister, GXDLMSLimiter
 from gurux_dlms import GXUInt8

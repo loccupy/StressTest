@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.pyo
+*.text.md
+.idea/
+test_*.txt

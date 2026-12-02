@@ -84,7 +84,8 @@ class Worker(QThread):
                 # уже использует RS как основной, а не бьётся об тот же оптопорт (P0 №1).
                 base_connection_for_lead_meter, emergency_connection_for_lead_meter = relay_reconnect_connect(
                     base_connection_for_lead_meter, emergency_connection_for_lead_meter, count,
-                    sleep_time_after_disconnect, sleep_time_after_reconnect)
+                    sleep_time_after_disconnect, sleep_time_after_reconnect,
+                    should_stop=lambda: not self.running)
 
                 start_time = time.time()
 
@@ -108,7 +109,8 @@ class Worker(QThread):
                     i_values[meter_num] = main_loop(conn_res, i_values[meter_num], count,
                                                     sleep_time_after_disconnect,
                                                     sleep_time_after_reconnect,
-                                                    ordinal_names[meter_num], device_type)
+                                                    ordinal_names[meter_num], device_type,
+                                                    should_stop=lambda: not self.running)
 
                     if self.running is False:
                         print("Тест остановлен.")

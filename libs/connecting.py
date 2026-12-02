@@ -50,7 +50,7 @@ def connection_for_wingman_meter(config):
     try:
         if Configuration.com_for_1_meter:
             reader, settings = initialization(com=config, address=127, baud=9600,
-                                              password='1234567898765432', ip=None)
+                                              password='123456789ABCdef', ip=None)
             res = [reader, settings]
             return res
         else:
