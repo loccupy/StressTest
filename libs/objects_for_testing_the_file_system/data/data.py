@@ -42,6 +42,22 @@ class Data:
             self.name = "Номер аварийного тарифа"
             self.data_type = RangeOfValues.EMERGENCY_TARIFF_DATA_TYPE.value
             self.value_range = RangeOfValues.EMERGENCY_TARIFF_RANGE.value
+        elif obis == "1.0.0.8.4.255":
+            self.name = "Интервал интегрирования 1"
+            self.data_type = RangeOfValues.INTEGRATION_INTERVAL_1_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.INTEGRATION_INTERVAL_1_VALUES.value
+        elif obis == "1.0.0.8.5.255":
+            self.name = "Интервал интегрирования 2 (параметры сети)"
+            self.data_type = RangeOfValues.INTEGRATION_INTERVAL_2_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.INTEGRATION_INTERVAL_2_VALUES.value
+        elif obis == "0.0.96.4.2.255":
+            self.name = "Режим работы импульсного выхода (правый светодиод, РЭ)"
+            self.data_type = RangeOfValues.PULSE_OUTPUT_1_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.PULSE_OUTPUT_1_VALUES.value
+        elif obis == "0.1.96.4.2.255":
+            self.name = "Режим работы импульсного выхода (левый светодиод, АЭ)"
+            self.data_type = RangeOfValues.PULSE_OUTPUT_2_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.PULSE_OUTPUT_2_VALUES.value
         else:
             raise ValueError(f"Неизвестный OBIS {obis} для GXDLMSData")
 

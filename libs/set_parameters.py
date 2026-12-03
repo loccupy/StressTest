@@ -1,6 +1,7 @@
 from libs.objects_for_testing_the_file_system.limiters import Limiters
 from libs.objects_for_testing_the_file_system.data import Data
 from libs.objects_for_testing_the_file_system.test_data_store import TestDataStore
+from libs.write_file import write_error
 
 # Общее (singleton) хранилище запланированных и фактических значений по OBIS.
 _store = TestDataStore()
@@ -39,6 +40,7 @@ def set_limiters(reader):
     except Exception as e:
         print(f"Лимитеры не установлены, ошибка {e.args}.")
         txt = f"Лимитеры не установлены, ошибка {e.args}."
+        write_error(txt)
         return txt
 
 
@@ -58,6 +60,7 @@ def read_limiters(reader):
     except Exception as e:
         print(f"Лимитеры не прочитаны, ошибка {e.args}.")
         txt = f"Лимитеры не прочитаны, ошибка {e.args}."
+        write_error(txt)
         return txt
 
 
@@ -113,6 +116,10 @@ def verify_limiters(reader, phase="readback"):
     else:
         detail = "\n".join(f"  - {issue}" for issue in issues)
         txt = texts["mismatch"].format(detail=detail)
+        if phase == "after_cycle":
+            write_error("Расхождение после выкл/вкл (сохранность лимитеров):\n" + detail)
+        else:
+            write_error("Расхождение после записи (readback лимитеров):\n" + detail)
     print(txt)
     print()  # пустая строка: обособляем вердикт проверки от соседних блоков
     return txt
@@ -134,6 +141,10 @@ COEFFICIENT_OBIS = [
 # Независимые объекты данных — каждый записывается собственным значением.
 DATA_OBIS = [
     "0.0.96.5.131.255",  # Номер аварийного тарифа
+    "1.0.0.8.4.255",     # Интервал интегрирования 1
+    "1.0.0.8.5.255",     # Интервал интегрирования 2 (параметры сети)
+    "0.0.96.4.2.255",    # Режим работы импульсного выхода (правый светодиод)
+    "0.1.96.4.2.255",    # Режим работы импульсного выхода (левый светодиод)
 ]
 
 # Полный список для чтения и сверки.
@@ -174,6 +185,7 @@ def set_data(reader):
     except Exception as e:
         print(f"Данные не установлены, ошибка {e.args}.")
         txt = f"Данные не установлены, ошибка {e.args}."
+        write_error(txt)
         return txt
 
 
@@ -191,6 +203,7 @@ def read_data(reader):
     except Exception as e:
         print(f"Данные не прочитаны, ошибка {e.args}.")
         txt = f"Данные не прочитаны, ошибка {e.args}."
+        write_error(txt)
         return txt
 
 
@@ -236,6 +249,10 @@ def verify_data(reader, phase="readback"):
     else:
         detail = "\n".join(f"  - {issue}" for issue in issues)
         txt = texts["mismatch"].format(detail=detail)
+        if phase == "after_cycle":
+            write_error("Расхождение после выкл/вкл (сохранность данных):\n" + detail)
+        else:
+            write_error("Расхождение после записи (сохранность данных):\n" + detail)
     print(txt)
     print()  # пустая строка: обособляем вердикт проверки от соседних блоков
     return txt

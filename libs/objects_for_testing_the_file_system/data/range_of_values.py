@@ -26,3 +26,20 @@ class RangeOfValues(Enum):
     # Номер аварийного тарифа (UINT8, непрерывный диапазон [min, max]).
     EMERGENCY_TARIFF_DATA_TYPE = DataType.UINT8
     EMERGENCY_TARIFF_RANGE = [1, 8]
+
+    # Интервал интегрирования 1 (UINT8, дискретный список).
+    INTEGRATION_INTERVAL_1_DATA_TYPE = DataType.UINT8
+    INTEGRATION_INTERVAL_1_VALUES = [1, 2, 3, 5, 10, 15, 20, 30, 60]
+
+    # Интервал интегрирования 2 — параметры сети (UINT8, дискретный список).
+    INTEGRATION_INTERVAL_2_DATA_TYPE = DataType.UINT8
+    INTEGRATION_INTERVAL_2_VALUES = [1, 2, 3, 5, 10, 15, 20, 30, 60]
+
+    # Режим работы импульсного выхода (ENUM, дискретный список).
+    # 1-й импульсный выход (правый светодиод, РЭ) поддерживает режимы 2–7.
+    PULSE_OUTPUT_1_DATA_TYPE = DataType.ENUM
+    PULSE_OUTPUT_1_VALUES = [2, 3, 4, 5, 6, 7]
+
+    # 2-й импульсный выход (левый светодиод, АЭ) поддерживает режимы 1–7, 108, 116.
+    PULSE_OUTPUT_2_DATA_TYPE = DataType.ENUM
+    PULSE_OUTPUT_2_VALUES = [1, 2, 3, 4, 5, 6, 7, 108, 116]
