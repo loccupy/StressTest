@@ -1,23 +1,25 @@
-from datetime import datetime
+import datetime
 
 from libs.gurux.test_settings import initialization
 
 
 class Configuration:
-    filename = "default_name" + str(datetime.now().time().replace(microsecond=0)) + ".txt"  # название файла для записи логов
+    # default-имя (реально переопределяется в ui_start_reboot.get_all_data()).
+    filename = "default_name_" + datetime.datetime.now().strftime("%H.%M.%S") + ".txt"  # название файла для записи логов
 
     serial_number = 0
-    password = '1234567898765432'
+    password = '1234567898765432'  # пароль ведущего счётчика (переопределяется из UI)
+    wingman_password = '123456789ABCdef'  # пароль ведомых счётчиков (единое место для правки)
 
     base_connect = ["COM3", 9600]  # координаты для оптопорта ведущего счетчика
-    emergency_connect = ["COM1", 9600]  # координаты для rs ведущего счетчика
+    emergency_connect = ["COM", 9600]  # резервный канал; "COM" = не настроен, переключение на резерв не выполняется
 
     flag_for_on_off_log = False  # True если нужно считывать журнал, на момент включения должно быть минимум 5 записей
     flag_for_time_correction_log = False  # True если нужно считывать журнал, на момент включения должно быть минимум 4 записей
     flag_for_self_diagnostic_log = False  # True если нужно считывать журнал, на момент включения должно быть минимум 20 записей
     flag_for_read_voltage_for_ozz = False  # True если нужно считывать вольтаж при тестировании ОЗЗ
 
-    sleep_after_disconnect = 0  # Время обязательного ожидания после выключения реле, если 0, то значение будет случайно выбрано из диапазона 5-20 секунд
+    sleep_after_disconnect = 0  # Время обязательного ожидания после выключения реле, если 0, то значение будет случайно выбрано из диапазона 13-20 секунд
     sleep_after_reconnect = 0  # Время обязательного ожидания после включения реле, если 0, то значение будет случайно выбрано из диапазона 13-20 секунд
 
     com_for_1_meter = "COM"
@@ -48,9 +50,10 @@ def connection_for_leading_meter(com, baud, address, password):
 
 def connection_for_wingman_meter(config):
     try:
-        if Configuration.com_for_1_meter:
+        # Проверяем переданный config (а не com_for_1_meter): "COM" — счётчик не задан.
+        if config != "COM":
             reader, settings = initialization(com=config, address=127, baud=9600,
-                                              password='123456789ABCdef', ip=None)
+                                              password=Configuration.wingman_password, ip=None)
             res = [reader, settings]
             return res
         else:

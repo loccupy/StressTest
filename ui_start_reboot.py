@@ -1,10 +1,12 @@
 import datetime
 import os
+import re
 
 from PyQt5 import uic, QtWidgets
 
 from libs.EmittingStream import EmittingStream
 from libs.Worker import Worker
+from libs.log import setup_logging
 
 import sys
 from PyQt5.QtWidgets import QApplication, QWidget, QLineEdit, QMessageBox
@@ -211,8 +213,15 @@ class FileUploader(QWidget):
             return None
 
         time_for_file_name = datetime.datetime.now().replace(microsecond=0).strftime("_%d.%m.%y_%H.%M.%S")
+
+        # Имя файла из поля; если поле не заполнено (пусто/пробелы) — дефолтное имя "default_name".
+        base_name = self.fileNameField.text().strip()
+        if not base_name:
+            base_name = "default_name"
+        # Убираем запрещённые в именах файлов Windows символы, чтобы open() не падал с OSError 22.
+        base_name = re.sub(r'[\\/:*?"<>|]', '_', base_name)
         # Получаем имя файла
-        all_data['file_name'] = (self.fileNameField.text() + time_for_file_name + ".txt")
+        all_data['file_name'] = (base_name + time_for_file_name + ".txt")
 
         # Проверяем, что все секции данных успешно собраны
         if not all(key in all_data for key in ['meter_data', 'log_data', 'config_data', 'time_data', 'file_name']):
@@ -448,7 +457,8 @@ class FileUploader(QWidget):
 
 def main():
     app = QApplication(sys.argv)
-    ex = FileUploader()
+    ex = FileUploader()  # в __init__ выполняется redirect_stdout() -> sys.stderr = EmittingStream
+    setup_logging()  # вызываем ПОСЛЕ, чтобы StreamHandler писал в GUI, а не в терминал
     ex.show()
     sys.exit(app.exec_())
 

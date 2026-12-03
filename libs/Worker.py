@@ -1,15 +1,18 @@
 import datetime
+import logging
 import time
 
 from PyQt5.QtCore import QThread, pyqtSignal
 
 from libs.all_loops import main_loop
 from libs.check_connect import check_connect_for_lead_meter, check_connect_for_wingman_meter
-from libs.connecting import *
+from libs.connecting import Configuration, connection_for_leading_meter, connection_for_wingman_meter
 from libs.parser_for_ui_data import parser_for_ui_data
 from libs.relay_reconnect_connect import relay_reconnect_connect
-from libs.time_for_connect_relay import *
+from libs.time_for_connect_relay import time_for_sleep_after_disconnect, time_for_sleep_after_reconnect
 from libs.write_file import write_file, message_in_out
+
+logger = logging.getLogger(__name__)
 
 
 class Worker(QThread):
@@ -28,6 +31,8 @@ class Worker(QThread):
 
         count = 1
         try:
+            # parser_for_ui_data задаёт Configuration.filename из имени файла теста
+            # (сформированного в get_all_data); файл ошибок write_error строится на его основе.
             parser_for_ui_data(self.input_data)
 
             # Список состояний i для ведомых счётчиков (1–6)
@@ -66,7 +71,7 @@ class Worker(QThread):
 
             with open(Configuration.filename, "a", errors="ignore", encoding="utf-8") as file:
                 file.write(
-                    f'***************NEW TEST in {str(datetime.now().replace(microsecond=0))}***************\n\n')
+                    f'***************NEW TEST in {str(datetime.datetime.now().replace(microsecond=0))}***************\n\n')
 
             while self.running:
                 if self.running is False:
@@ -128,8 +133,9 @@ class Worker(QThread):
                 self.msleep(1000)  # Задержка в 1 секунду
                 continue
         except Exception as x:
-            time_end = str(datetime.now().replace(microsecond=0))
+            time_end = str(datetime.datetime.now().replace(microsecond=0))
             error_end = x.args
+            logger.exception("Неуважительная ошибка в итерации %s", count)
             write_file(f' Неуважительная ошибка >> {error_end}\n'
                        f' Реальное время: {time_end} >> Итерация вкл/выкл №{count}\n')
             message_in_out(f'Неуважительная ошибка {error_end} в {time_end}')

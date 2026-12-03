@@ -348,7 +348,7 @@ class GXDLMSReader(GXDLMSDisconnectControl):
         if len(time_list) == 17:
             time_list.insert(6, '20')
         elif len(time_list) == 14:
-            time_list.insert(5, str(f'/{datetime.datetime.today().year}'))
+            time_list.insert(5, str(f'/{datetime.today().year}'))
             # print(time_list)
 
         return ''.join(time_list)
@@ -558,7 +558,7 @@ class GXDLMSReader(GXDLMSDisconnectControl):
                 if not isinstance(ex, (GXDLMSException, TimeoutException)):
                     traceback.print_exc()
             try:
-                start = datetime.datetime.now()
+                start = datetime.now()
                 end = start
                 start = start.replace(hour=0, minute=0, second=0, microsecond=0)
                 end = end.replace(minute=0, second=0, microsecond=0)
@@ -654,9 +654,9 @@ class GXDLMSReader(GXDLMSDisconnectControl):
         buffer = self.read(pg, 2)
         if not buffer:
             return 0, 0
-        delta = datetime.timedelta(hours=2, minutes=59)
+        delta = timedelta(hours=2, minutes=59)
         for _ in buffer:
-            _[0] = datetime.datetime.strptime(str(_[0]), '%m/%d/%y %H:%M:%S')
+            _[0] = datetime.strptime(str(_[0]), '%m/%d/%y %H:%M:%S')
         first_record = buffer[0][0]
         last_record = buffer[-1][0]
         print(first_record)
@@ -776,7 +776,7 @@ class GXDLMSReader(GXDLMSDisconnectControl):
         # days.entries = list()
         # days.entries.append(1)
         date_ = [2022, 1, 1, 0, 0, 0]
-        days.entry.date = GXDateTime(datetime.datetime(date_[0], date_[1], date_[2], date_[3],
+        days.entry.date = GXDateTime(datetime(date_[0], date_[1], date_[2], date_[3],
                                                        date_[4], date_[5]))
         days.entry.index = 1
         days.entry.dayId = 1
