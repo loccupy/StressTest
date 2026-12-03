@@ -4,3 +4,4 @@ __pycache__/
 *.text.md
 .idea/
 test_*.txt
+*.log
