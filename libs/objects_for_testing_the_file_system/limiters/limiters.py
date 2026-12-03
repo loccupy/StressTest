@@ -126,9 +126,12 @@ class Limiters:
 
             reader.write(data, 4)
             result = reader.read(data, 4)
+            # Всегда фиксируем фактически прочитанное значение (иначе при расхождении останется None).
+            self.recorded_values["normal_threshold"] = result
             if result == value:
                 print(f"Normal_Threshold для {self.name} установлено на {value}")
-                self.recorded_values["normal_threshold"] = value
+            else:
+                print(f"Normal_Threshold для {self.name}: записано {value}, прочитано {result} — расхождение")
 
     def set_threshold_duration_min_over(self, reader):
         data = self.data
@@ -136,9 +139,12 @@ class Limiters:
         data.minOverThresholdDuration = value
         reader.write(data, 6)
         actual_threshold_duration_min_over = reader.read(data, 6)
+        # Всегда фиксируем фактически прочитанное значение.
+        self.recorded_values["threshold_duration_min_over"] = actual_threshold_duration_min_over
         if actual_threshold_duration_min_over == value:
             print(f"MinOverThresholdDuration для {self.name} установлено на {value}")
-            self.recorded_values["threshold_duration_min_over"] = value
+        else:
+            print(f"MinOverThresholdDuration для {self.name}: записано {value}, прочитано {actual_threshold_duration_min_over} — расхождение")
 
 
     def set_threshold_duration_min_under(self, reader):
@@ -147,9 +153,12 @@ class Limiters:
         data.minUnderThresholdDuration = value
         reader.write(data, 7)
         actual_threshold_duration_min_under = reader.read(data, 7)
+        # Всегда фиксируем фактически прочитанное значение.
+        self.recorded_values["threshold_duration_min_under"] = actual_threshold_duration_min_under
         if actual_threshold_duration_min_under == value:
             print(f"MinUnderThresholdDuration для {self.name} установлено на {value}")
-            self.recorded_values["threshold_duration_min_under"] = value
+        else:
+            print(f"MinUnderThresholdDuration для {self.name}: записано {value}, прочитано {actual_threshold_duration_min_under} — расхождение")
 
     def _get_random_value(self, attribute):
         if attribute == 4:
