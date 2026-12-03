@@ -30,6 +30,10 @@ def parser_for_ui_data(all_data):
     time_log_enabled = all_data['log_data'][log_checkboxes[2]]
     voltage_log_enabled = all_data['log_data'][log_checkboxes[3]]
 
+    # Дополнительные проверки (файловая система, свободный стек). По умолчанию включены.
+    filesystem_check_enabled = all_data['log_data'].get("Проверка файловой системы", True)
+    free_stack_enabled = all_data['log_data'].get("Свободный стек", True)
+
     # Получение конфигурации соединений
     serial_number = all_data['config_data']['id']['serial']
     password = all_data['config_data']['id']['password']
@@ -88,6 +92,8 @@ def parser_for_ui_data(all_data):
     Configuration.flag_for_time_correction_log = time_log_enabled
     Configuration.flag_for_self_diagnostic_log = diagnostic_log_enabled
     Configuration.flag_for_read_voltage_for_ozz = voltage_log_enabled
+    Configuration.flag_for_filesystem_check = filesystem_check_enabled
+    Configuration.flag_for_free_stack = free_stack_enabled
 
     # Ведомые счетчики 1–6 — цикл вместо шести повторяющихся блоков
     for idx in range(6):

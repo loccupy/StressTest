@@ -1,6 +1,7 @@
 import datetime
 from time import sleep
 
+from libs.connecting import Configuration
 from libs.read_log import (read_time_correction_log, read_self_diagnostic_logs,
                            read_on_off_log, read_voltage_of_any_phase_for_ozz, check_free_stack_space)
 from libs.set_parameters import set_limiters, verify_limiters, set_data, verify_data
@@ -62,9 +63,17 @@ def read_and_write_logs(reader, counter_number, count, sleep_time_after_disconne
     self_diagnostic_logs = read_self_diagnostic_logs(reader)
     check_phase_for_ozz = read_voltage_of_any_phase_for_ozz(reader)
     on_off_logs = read_on_off_log(reader)
-    free_stack_space = check_free_stack_space(reader)
-    limiters_after_cycle, limiters, limiters_verify = write_and_verify_limiters(reader)
-    data_after_cycle, data, data_verify = write_and_verify_data(reader)
+
+    # Свободный стек и проверка файловой системы выполняются только если включены.
+    free_stack_space = check_free_stack_space(reader) if Configuration.flag_for_free_stack else ""
+
+    if Configuration.flag_for_filesystem_check:
+        limiters_after_cycle, limiters, limiters_verify = write_and_verify_limiters(reader)
+        data_after_cycle, data, data_verify = write_and_verify_data(reader)
+    else:
+        limiters_after_cycle = limiters = limiters_verify = ""
+        data_after_cycle = data = data_verify = ""
+
     time_for_success = str(datetime.datetime.now().replace(microsecond=0))
 
     write_file(build_log_text(counter_number, time_for_success, count,
@@ -81,34 +90,37 @@ def build_log_text(counter_number, time_for_success, count, sleep_time_after_dis
                    on_off_logs, time_correction_log, free_stack_space,
                    limiters_after_cycle, limiters, limiters_verify,
                    data_after_cycle, data, data_verify):
-    """Собирает текст лога успешного соединения со всеми считанными данными."""
-    return (f'>> Соединение с ведомым счетчиком № {counter_number} установлено!!! \n'
-            f' Реальное время: {time_for_success} >> Итерация выкл/вкл №{count}\n'
-            f' Время ожидания после дисконнекта >> {sleep_time_after_disconnect}\n'
-            f' Время ожидания после реконнекта >> {sleep_time_after_reconnect}\n\n'
-            # f'{_header("SELF_DIAGNOSTIC_LOGS")}'
-            # f'{self_diagnostic_logs}\n\n'
-            # f'{_header("CHECK VOLTAGE PHASE C")}'
-            # f'{check_phase_for_ozz}\n\n'
-            # f'{_header("ON/OFF_ACTIVITIES")}'
-            # f'{on_off_logs}\n\n'
-            # f'{_header("TIME CORRECTION LOG")}'
-            # f'{time_correction_log}\n\n'
-            f'{_header("FREE STACK SPACE")}'
-            f'{free_stack_space}\n\n'
-            f'{_header("LIMITERS_AFTER_ON_OFF")}'
-            f'{limiters_after_cycle}\n\n'
-            f'{_header("SET_LIMITERS")}'
-            f'{limiters}\n\n'
-            f'{_header("VERIFY_LIMITERS")}'
-            f'{limiters_verify}\n\n'
-            f'{_header("DATA_AFTER_ON_OFF")}'
-            f'{data_after_cycle}\n\n'
-            f'{_header("SET_DATA")}'
-            f'{data}\n\n'
-            f'{_header("VERIFY_DATA")}'
-            f'{data_verify}\n\n'
-            f'{'*' * 59}\n\n\n')
+    """Собирает текст лога успешного соединения.
+
+    Секции отключённых журналов/проверок не выводятся (никакого текста по ним нет).
+    """
+    parts = [
+        f'>> Соединение с ведомым счетчиком № {counter_number} установлено!!! \n'
+        f' Реальное время: {time_for_success} >> Итерация выкл/вкл №{count}\n'
+        f' Время ожидания после дисконнекта >> {sleep_time_after_disconnect}\n'
+        f' Время ожидания после реконнекта >> {sleep_time_after_reconnect}\n\n'
+    ]
+
+    if Configuration.flag_for_self_diagnostic_log:
+        parts.append(f'{_header("SELF_DIAGNOSTIC_LOGS")}{self_diagnostic_logs}\n\n')
+    if Configuration.flag_for_read_voltage_for_ozz:
+        parts.append(f'{_header("CHECK VOLTAGE PHASE C")}{check_phase_for_ozz}\n\n')
+    if Configuration.flag_for_on_off_log:
+        parts.append(f'{_header("ON/OFF_ACTIVITIES")}{on_off_logs}\n\n')
+    if Configuration.flag_for_time_correction_log:
+        parts.append(f'{_header("TIME CORRECTION LOG")}{time_correction_log}\n\n')
+    if Configuration.flag_for_free_stack:
+        parts.append(f'{_header("FREE STACK SPACE")}{free_stack_space}\n\n')
+    if Configuration.flag_for_filesystem_check:
+        parts.append(f'{_header("LIMITERS_AFTER_ON_OFF")}{limiters_after_cycle}\n\n')
+        parts.append(f'{_header("SET_LIMITERS")}{limiters}\n\n')
+        parts.append(f'{_header("VERIFY_LIMITERS")}{limiters_verify}\n\n')
+        parts.append(f'{_header("DATA_AFTER_ON_OFF")}{data_after_cycle}\n\n')
+        parts.append(f'{_header("SET_DATA")}{data}\n\n')
+        parts.append(f'{_header("VERIFY_DATA")}{data_verify}\n\n')
+
+    parts.append(f'{'*' * 59}\n\n\n')
+    return "".join(parts)
 
 
 def loop_after_exception(count, connect, counter_number, device_type,

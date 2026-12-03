@@ -5,3 +5,4 @@ __pycache__/
 .idea/
 test_*.txt
 *.log
+default_name_*.txt

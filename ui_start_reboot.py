@@ -110,9 +110,11 @@ class FileUploader(QWidget):
         self.disconnect_field_2.setText(self.settings.value('connect_time', ''))
 
         # Загружаем состояние чекбоксов журналов
+        # Проверка файловой системы и свободный стек по умолчанию ВКЛЮЧЕНЫ (как было до введения галочек).
+        default_checked = {"Проверка файловой системы": True, "Свободный стек": True}
         for label, checkbox in self.log_checkboxes.items():
             # Преобразуем значение в булево
-            checked_value = self.settings.value(f'log_{label}', False)
+            checked_value = self.settings.value(f'log_{label}', default_checked.get(label, False))
             if isinstance(checked_value, str):
                 # Если значение пришло как строка, преобразуем его
                 checkbox.setChecked(checked_value.lower() == 'true')
@@ -254,7 +256,9 @@ class FileUploader(QWidget):
             "Журнал диагностики": self.findChild(QtWidgets.QCheckBox, 'self_diagnosis_log'),
             "Журнал вкл/выкл": self.findChild(QtWidgets.QCheckBox, 'on_off_log'),
             "Журнал коррекции времени": self.findChild(QtWidgets.QCheckBox, 'time_log'),
-            "Журнал напряжения": self.findChild(QtWidgets.QCheckBox, 'voltage_log')
+            "Журнал напряжения": self.findChild(QtWidgets.QCheckBox, 'voltage_log'),
+            "Проверка файловой системы": self.findChild(QtWidgets.QCheckBox, 'filesystem_check'),
+            "Свободный стек": self.findChild(QtWidgets.QCheckBox, 'free_stack_check')
         }
 
     def create_fields_for_config_the_master_meter(self):
