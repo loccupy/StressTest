@@ -1,51 +1,52 @@
 import datetime
-import time
 
 from gurux_dlms.objects import GXDLMSDisconnectControl
+from libs.utils import interruptible_sleep
 from libs.write_file import write_file
 
 
-def _interruptible_sleep(seconds, should_stop):
-    """Спит пошагово, возвращая True, если сон прерван остановкой теста."""
-    deadline = time.monotonic() + seconds
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return False
-        if should_stop():
-            return True
-        time.sleep(min(0.5, remaining))
-
-
-def _ensure_relay_reconnected(connect):
+def _ensure_relay_reconnected(base_connect, emergency_connect):
     """Включает реле ведущего счётчика обратно, если оно выключено (при остановке).
 
-    Читает фактическое состояние выхода реле и подаёт команду на замыкание только
-    если реле разомкнуто — чтобы не оставить счётчик обесточенным. Ошибки логируются,
-    но не прерывают остановку. Медиа-порт закрывается в любом случае.
+    Пробует сначала основной канал, при неудаче — резервный. Читает фактическое
+    состояние выхода реле и подаёт команду на замыкание только если реле разомкнуто.
+    Ошибки логируются, но не прерывают остановку. Порт закрывается в любом случае.
     """
-    reader, setting = connect
-    try:
-        if not setting.media.isOpen():
-            setting.media.open()
-        reader.initializeConnection()
-
-        relay = GXDLMSDisconnectControl("0.0.96.3.10.255")
-        # Атрибут 2 — состояние выхода реле: True = замкнуто (включено), False = разомкнуто (выключено).
-        output_state = reader.read(relay, 2)
-        if output_state:
-            print("Реле ведущего уже включено — реконнект не требуется")
-        else:
-            reader.relay_reconnect()
-            print("Реле ведущего включено (после остановки)")
-        reader.disconnect()
-    except Exception as e:
-        print(f"Не удалось включить реле ведущего при остановке: {e}")
-    finally:
+    for channel_idx, connect in enumerate((base_connect, emergency_connect), start=1):
+        reader, setting = connect
         try:
+            if not setting.media.isOpen():
+                setting.media.open()
+            reader.initializeConnection()
+
+            relay = GXDLMSDisconnectControl("0.0.96.3.10.255")
+            # Атрибут 2 — состояние выхода реле: True = замкнуто (включено), False = разомкнуто (выключено).
+            output_state = reader.read(relay, 2)
+            if output_state:
+                print("Реле ведущего уже включено — реконнект не требуется")
+            else:
+                reader.relay_reconnect()
+                print("Реле ведущего включено (после остановки)")
+            reader.disconnect()
             setting.media.close()
-        except Exception:
-            pass
+            return  # включили реле через один из каналов
+        except Exception as e:
+            print(f"Не удалось включить реле ведущего при остановке (канал {channel_idx}): {e}")
+            try:
+                setting.media.close()
+            except Exception:
+                pass
+    # Оба канала не сработали — реле могло остаться разомкнутым.
+    print("ВНИМАНИЕ: не удалось включить реле ведущего ни по одному каналу")
+
+
+def _connection_is_configured(connect):
+    """Возвращает True, если канал реально настроен (порт задан и не 'COM')."""
+    try:
+        port = connect[1].media.port
+        return bool(port) and str(port) != "COM"
+    except Exception:
+        return False
 
 
 def relay_reconnect_connect(base_connect, emergency_connect, count, sleep_time_after_disconnect,
@@ -57,9 +58,12 @@ def relay_reconnect_connect(base_connect, emergency_connect, count, sleep_time_a
     if should_stop is None:
         should_stop = lambda: False
 
+    emergency_available = _connection_is_configured(emergency_connect)
+
     try:
         relay = GXDLMSDisconnectControl("0.0.96.3.10.255")
         x = 1
+        swapped = False  # уже переключились на резервный канал (одного переключения достаточно)
         relay_disconnected = False  # реле разомкнуто и ещё не включено обратно
         while x <= 3:
             if should_stop():
@@ -81,7 +85,7 @@ def relay_reconnect_connect(base_connect, emergency_connect, count, sleep_time_a
                 reader.relay_disconnect()  # вылетает если реле уже разомкнуто ??
                 relay_disconnected = True
                 reader.disconnect()
-                if _interruptible_sleep(sleep_time_after_disconnect, should_stop):
+                if interruptible_sleep(sleep_time_after_disconnect, should_stop):
                     break
                 reader.initializeConnection()
                 reader.relay_reconnect()
@@ -98,21 +102,35 @@ def relay_reconnect_connect(base_connect, emergency_connect, count, sleep_time_a
                 if should_stop():
                     break
                 if x == 3:
-                    base_connect, emergency_connect = emergency_connect, base_connect
-                    x = 1
-                    continue
+                    if emergency_available and not swapped:
+                        # Переключаемся на резервный канал (один раз).
+                        base_connect, emergency_connect = emergency_connect, base_connect
+                        write_file(f">> Переключение на резервный канал ({base_connect[1].media.port})\n\n")
+                        swapped = True
+                        x = 1
+                        continue
+                    elif swapped:
+                        raise Exception(
+                            "Не удалось восстановить реле ведущего счётчика: основной и резервный "
+                            "каналы недоступны. Остановка теста."
+                        )
+                    else:
+                        raise Exception(
+                            "Не удалось восстановить реле ведущего счётчика: основной канал "
+                            "недоступен, резервный не настроен. Остановка теста."
+                        )
                 x += 1
-                if _interruptible_sleep(3, should_stop):
+                if interruptible_sleep(3, should_stop):
                     break
                 continue
 
         # Выход из цикла (в т.ч. по остановке) с разомкнутым реле — обязательно
         # замыкаем его обратно, чтобы не оставить счётчик обесточенным.
         if relay_disconnected:
-            _ensure_relay_reconnected(base_connect)
+            _ensure_relay_reconnected(base_connect, emergency_connect)
 
         if not should_stop():
-            _interruptible_sleep(sleep_time_after_reconnect, should_stop)
+            interruptible_sleep(sleep_time_after_reconnect, should_stop)
         # Возвращаем пару (основное, резервное) соединения. Если внутри функции произошёл
         # swap из-за отказа основного канала, возвращённые ссылки уже поменяны местами, и
         # вызывающий код сохраняет переключение на резервный канал (RS) между итерациями

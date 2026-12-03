@@ -1,9 +1,10 @@
 import datetime
-from time import sleep, monotonic
+from time import sleep
 
 from libs.read_log import (read_time_correction_log, read_self_diagnostic_logs,
                            read_on_off_log, read_voltage_of_any_phase_for_ozz, check_free_stack_space)
 from libs.set_parameters import set_limiters, verify_limiters, set_data, verify_data
+from libs.utils import interruptible_sleep
 from libs.write_file import write_file, message_in_out
 
 
@@ -16,23 +17,11 @@ def _header(title):
     return f' {"_" * left}{title}{"_" * right}\n'
 
 
-def _interruptible_sleep(seconds, should_stop):
-    """Спит пошагово, возвращая True, если сон прерван остановкой теста."""
-    deadline = monotonic() + seconds
-    while True:
-        remaining = deadline - monotonic()
-        if remaining <= 0:
-            return False
-        if should_stop():
-            return True
-        sleep(min(0.5, remaining))
-
-
 def write_and_verify_limiters(reader):
-    """Операции с записью в счётчик и проверкой записи.
+    """Операции с записью лимитеров в счётчик и проверкой записи.
 
-    Выполняет три операции, отделённые от чтения журналов (здесь идёт единственная
-    запись в прибор):
+    Выполняет три операции, отделённые от чтения журналов (данные пишутся отдельно
+    функцией write_and_verify_data):
       1) после выключения/включения реле заново считывает лимитеры и сверяет их с
          значениями, записанными в прошлом цикле, — проверка сохранности после
          power-cycle: verify_limiters(reader, phase="after_cycle"). Делается ДО set_limiters, иначе _store.recorded уже
@@ -143,7 +132,7 @@ def loop_after_exception(count, connect, counter_number, device_type,
                 setting.media.open()
             reader.initializeConnection()
             assert reader.deviceType == device_type
-            if _interruptible_sleep(10, should_stop):
+            if interruptible_sleep(10, should_stop):
                 setting.media.close()
                 break
             time_for_success = read_and_write_logs(reader, counter_number, count,
