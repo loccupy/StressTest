@@ -1,3 +1,5 @@
+from gurux_dlms import GXDLMSException
+
 from libs.objects_for_testing_the_file_system.limiters import Limiters
 from libs.objects_for_testing_the_file_system.data import Data
 from libs.objects_for_testing_the_file_system.test_data_store import TestDataStore
@@ -5,6 +7,43 @@ from libs.write_file import write_error
 
 # Общее (singleton) хранилище запланированных и фактических значений по OBIS.
 _store = TestDataStore()
+
+
+def _reopen_connection(reader):
+    """Полное переподключение к счётчику: открывает порт и заново проходит
+    DLMS-сессию (оптическая головка + AARQ)."""
+    if not reader.media.isOpen():
+        reader.media.open()
+    reader.initializeConnection()
+
+
+def _run_with_reconnect(reader, op, label):
+    """Выполняет op(reader) один раз; при обрыве связи переподключается и
+    повторяет операцию ещё один раз.
+
+    «Access Error» (GXDLMSException) реконнект не провоцирует — счётчик ответил,
+    просто отказал, повтор без связи бессмыслен.
+
+    Возвращает (ok, error_msg): ok=True при успехе, иначе строка ошибки, после
+    которой вызывающий переходит к следующему OBIS.
+    """
+    try:
+        op(reader)
+        return True, None
+    except GXDLMSException as exc:
+        # Связь жива, но счётчик отказал — записываем и идём дальше без реконнекта.
+        return False, f"{label}: {exc}"
+    except Exception as exc:
+        # Обрыв связи — переподключаемся и повторяем один раз.
+        try:
+            _reopen_connection(reader)
+        except Exception as rex:
+            return False, f"{label}: {exc}; переподключение не удалось: {rex}"
+        try:
+            op(reader)
+            return True, None
+        except Exception as exc2:
+            return False, f"{label}: {exc2} (после переподключения)"
 
 LIMITER_OBIS = [
     "0.0.17.0.0.255",
@@ -21,27 +60,27 @@ def set_limiters(reader):
 
     Значения в хранилище — то, что реально подтверждено записаться при
     read-back внутри методов set_*. Это «план» для последующей сверки.
+    При неудачной записи отдельного лимитера — продолжает с остальными и логирует ошибку.
     """
-    try:
-        meter_type = reader.deviceType
+    meter_type = reader.deviceType
 
-        for idx, obis in enumerate(LIMITER_OBIS):
-            res = Limiters(obis, meter_type)
-            if idx:
-                print()  # пустая строка между OBIS
-            print(f"{obis} — {res.name}")
-            res.set_normal_threshold(reader)
-            res.set_threshold_duration_min_over(reader)
-            res.set_threshold_duration_min_under(reader)
-            _store.record(obis, res.recorded_values)
+    for idx, obis in enumerate(LIMITER_OBIS):
+        res = Limiters(obis, meter_type)
+        if idx:
+            print()  # пустая строка между OBIS
+        print(f"{obis} — {res.name}")
+        label = f"{obis} ({res.name})"
+        for setter in (res.set_normal_threshold,
+                       res.set_threshold_duration_min_over,
+                       res.set_threshold_duration_min_under):
+            ok, err = _run_with_reconnect(reader, setter, label)
+            if not ok:
+                print(f"  Не удалось записать {err}")
+                write_error(f"Не удалось записать {err}")
+        _store.record(obis, res.recorded_values)
 
-        print()  # пустая строка: отделяем запись лимитеров от следующей проверки
-        return "Лимитеры установлены"
-    except Exception as e:
-        print(f"Лимитеры не установлены, ошибка {e.args}.")
-        txt = f"Лимитеры не установлены, ошибка {e.args}."
-        write_error(txt)
-        return txt
+    print()  # пустая строка: отделяем запись лимитеров от следующей проверки
+    return "Лимитеры установлены"
 
 
 def read_limiters(reader):
@@ -145,6 +184,27 @@ DATA_OBIS = [
     "1.0.0.8.5.255",     # Интервал интегрирования 2 (параметры сети)
     "0.0.96.4.2.255",    # Режим работы импульсного выхода (правый светодиод)
     "0.1.96.4.2.255",    # Режим работы импульсного выхода (левый светодиод)
+    "0.0.96.5.134.255",  # Причина отправки уведомления объекта Push 1
+    "0.1.96.5.134.255",  # Причина отправки уведомления объекта Push 2
+    "0.2.96.5.134.255",  # Причина отправки уведомления объекта Push 3
+    "0.0.2.164.12.255",  # Выбор используемой SIM-карты
+    "0.0.2.164.13.255",  # Выбор предпочтительного типа сети
+    "0.1.164.164.0.255",  # Состояние режима Multi-sim
+    "0.0.2.164.14.255",  # Выбор предпочтительного типа модуля связи (RF/Not RF)
+    "0.0.2.164.15.255",  # Выбор используемой антенны
+    "0.0.2.164.16.255",  # Управление автоконнектом в режиме клиента (кучтенеч)
+    "0.1.99.13.167.255",  # Пароль APN 1
+    "0.2.99.13.167.255",  # Пароль APN 2
+    "0.3.99.13.167.255",  # Пароль APN 3
+    "0.4.99.13.167.255",  # Пароль APN 4
+    "0.5.99.13.167.255",  # Пароль APN 5
+    "0.0.99.13.167.255",  # Пароль APN
+    "0.1.99.13.166.255",  # Пользователь APN 1
+    "0.2.99.13.166.255",  # Пользователь APN 2
+    "0.3.99.13.166.255",  # Пользователь APN 3
+    "0.4.99.13.166.255",  # Пользователь APN 4
+    "0.5.99.13.166.255",  # Пользователь APN 5
+    "0.0.99.13.166.255",  # Пользователь APN
 ]
 
 # Полный список для чтения и сверки.
@@ -156,37 +216,39 @@ def set_data(reader):
 
     Связанная пара коэффициентов (активный/реактивный) получает одно общее
     значение (иначе второй write перезапишет первый и сверка выдаст расхождение).
-    Независимые объекты (номер аварийного тарифа) записываются каждый своим
-    случайным значением из своего диапазона/списка.
+    Независимые объекты записываются каждый своим значением из своего диапазона/списка.
+    При неудачной записи отдельного объекта — продолжает с остальными и логирует ошибку.
     """
-    try:
-        meter_type = reader.deviceType
+    meter_type = reader.deviceType
 
-        # Связанная пара коэффициентов: одно значение на оба OBIS.
-        pair_value = Data(COEFFICIENT_OBIS[0], meter_type)._get_random_value()
-        for idx, obis in enumerate(COEFFICIENT_OBIS):
-            res = Data(obis, meter_type)
-            if idx:
-                print()  # пустая строка между OBIS
-            print(f"{obis} — {res.name}")
-            res.set_value(reader, pair_value)
-            _data_store.record(obis, res.recorded_values)
-
-        # Независимые объекты: каждый со своим значением.
-        for obis in DATA_OBIS:
-            res = Data(obis, meter_type)
+    # Связанная пара коэффициентов: одно значение на оба OBIS.
+    pair_value = Data(COEFFICIENT_OBIS[0], meter_type)._get_random_value()
+    for idx, obis in enumerate(COEFFICIENT_OBIS):
+        res = Data(obis, meter_type)
+        if idx:
             print()  # пустая строка между OBIS
-            print(f"{obis} — {res.name}")
-            res.set_value(reader)
-            _data_store.record(obis, res.recorded_values)
+        print(f"{obis} — {res.name}")
+        ok, err = _run_with_reconnect(reader, lambda r: res.set_value(r, pair_value),
+                                      f"{obis} ({res.name})")
+        if not ok:
+            print(f"  Не удалось записать {err}")
+            write_error(f"Не удалось записать {err}")
+        _data_store.record(obis, res.recorded_values)
 
-        print()  # пустая строка: отделяем запись данных от следующей проверки
-        return "Данные установлены"
-    except Exception as e:
-        print(f"Данные не установлены, ошибка {e.args}.")
-        txt = f"Данные не установлены, ошибка {e.args}."
-        write_error(txt)
-        return txt
+    # Независимые объекты: каждый со своим значением.
+    for obis in DATA_OBIS:
+        res = Data(obis, meter_type)
+        print()  # пустая строка между OBIS
+        print(f"{obis} — {res.name}")
+        ok, err = _run_with_reconnect(reader, lambda r: res.set_value(r),
+                                      f"{obis} ({res.name})")
+        if not ok:
+            print(f"  Не удалось записать {err}")
+            write_error(f"Не удалось записать {err}")
+        _data_store.record(obis, res.recorded_values)
+
+    print()  # пустая строка: отделяем запись данных от следующей проверки
+    return "Данные установлены"
 
 
 def read_data(reader):
