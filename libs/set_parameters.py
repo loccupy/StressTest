@@ -9,6 +9,16 @@ from libs.write_file import write_error
 _store = TestDataStore()
 
 
+def _meter_label(counter):
+    """Префикс принадлежности ошибки конкретному ведомому счётчику для _errors.txt.
+
+    Когда имя ведомого счётчика известно (counter не None) — встраивает его в
+    начало текста ошибки, чтобы было видно, к какому именно счётчику (ПЕРВЫЙ…
+    ШЕСТОЙ) относится ошибка. При пустом counter вернётся пустая строка.
+    """
+    return f"[Счётчик <<{counter}>>] " if counter else ""
+
+
 def _reopen_connection(reader):
     """Полное переподключение к счётчику: переоткрывает порт и заново проходит
     DLMS-сессию (оптическая головка + AARQ).
@@ -92,7 +102,7 @@ def set_limiters(reader, counter=None):
             ok, err = _run_with_reconnect(reader, setter, label)
             if not ok:
                 print(f"  Не удалось записать {err}")
-                write_error(f"Не удалось записать {err}")
+                write_error(_meter_label(counter) + f"Не удалось записать {err}")
         _store.record(obis, res.recorded_values, counter)
 
     print()  # пустая строка: отделяем запись лимитеров от следующей проверки
@@ -118,7 +128,7 @@ def read_limiters(reader, counter=None):
     except Exception as e:
         print(f"Лимитеры не прочитаны, ошибка {e.args}.")
         txt = f"Лимитеры не прочитаны, ошибка {e.args}."
-        write_error(txt)
+        write_error(_meter_label(counter) + txt)
         return txt
 
 
@@ -180,9 +190,9 @@ def verify_limiters(reader, phase="readback", counter=None):
         detail = "\n".join(f"  - {issue}" for issue in issues)
         txt = texts["mismatch"].format(detail=detail)
         if phase == "after_cycle":
-            write_error("Расхождение после выкл/вкл (сохранность лимитеров):\n" + detail)
+            write_error(_meter_label(counter) + "Расхождение после выкл/вкл (сохранность лимитеров):\n" + detail)
         else:
-            write_error("Расхождение после записи (readback лимитеров):\n" + detail)
+            write_error(_meter_label(counter) + "Расхождение после записи (readback лимитеров):\n" + detail)
     print(txt)
     print()  # пустая строка: обособляем вердикт проверки от соседних блоков
     return txt
@@ -258,7 +268,7 @@ def set_data(reader, counter=None):
                                       f"{obis} ({res.name})")
         if not ok:
             print(f"  Не удалось записать {err}")
-            write_error(f"Не удалось записать {err}")
+            write_error(_meter_label(counter) + f"Не удалось записать {err}")
         _data_store.record(obis, res.recorded_values, counter)
 
     # Независимые объекты: каждый со своим значением.
@@ -270,7 +280,7 @@ def set_data(reader, counter=None):
                                       f"{obis} ({res.name})")
         if not ok:
             print(f"  Не удалось записать {err}")
-            write_error(f"Не удалось записать {err}")
+            write_error(_meter_label(counter) + f"Не удалось записать {err}")
         _data_store.record(obis, res.recorded_values, counter)
 
     print()  # пустая строка: отделяем запись данных от следующей проверки
@@ -294,7 +304,7 @@ def read_data(reader, counter=None):
     except Exception as e:
         print(f"Данные не прочитаны, ошибка {e.args}.")
         txt = f"Данные не прочитаны, ошибка {e.args}."
-        write_error(txt)
+        write_error(_meter_label(counter) + txt)
         return txt
 
 
@@ -344,9 +354,9 @@ def verify_data(reader, phase="readback", counter=None):
         detail = "\n".join(f"  - {issue}" for issue in issues)
         txt = texts["mismatch"].format(detail=detail)
         if phase == "after_cycle":
-            write_error("Расхождение после выкл/вкл (сохранность данных):\n" + detail)
+            write_error(_meter_label(counter) + "Расхождение после выкл/вкл (сохранность данных):\n" + detail)
         else:
-            write_error("Расхождение после записи (сохранность данных):\n" + detail)
+            write_error(_meter_label(counter) + "Расхождение после записи (сохранность данных):\n" + detail)
     print(txt)
     print()  # пустая строка: обособляем вердикт проверки от соседних блоков
     return txt
