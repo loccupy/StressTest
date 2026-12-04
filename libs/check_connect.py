@@ -32,7 +32,7 @@ def check_connect_for_lead_meter(connect, text):
             print(f'{text} >> Не удается установить соединение с ошибкой {e}. Выполнение программы продолжится.')
 
 
-def check_connect_for_wingman_meter(connect, com, text):
+def check_connect_for_wingman_meter(connect, com, text, device_type=None):
     if com == "COM":
         print(text, ">> Счетчик не подключен")
         return
@@ -43,6 +43,13 @@ def check_connect_for_wingman_meter(connect, com, text):
         if not settings.media.isOpen():
             settings.media.open()
         reader.initializeConnection()
+
+        # Сверяем записанный (введённый) тип счётчика с фактическим, определённым
+        # по модели из самого прибора (reader.deviceType после initializeConnection).
+        if device_type is not None and reader.deviceType != device_type:
+            raise Exception(
+                f'{text} >> Записанный тип счётчика <<{device_type}>> не соответствует '
+                f'фактическому <<{reader.deviceType}>>. Остановка программы.')
 
         # if reader.deviceType != 'TT':
         #     relay = GXDLMSDisconnectControl("0.0.96.3.10.255")

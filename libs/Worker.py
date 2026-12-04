@@ -64,9 +64,10 @@ class Worker(QThread):
                     wingman_connections.append((None, None, None))  # пропуск незаданного
                     continue
                 connect_res = connection_for_wingman_meter(getattr(Configuration, com_attr))
-                check_connect_for_wingman_meter(connect_res, getattr(Configuration, com_attr),
-                                                f"Проверка соединения с {check_names[meter_num]} счетчиком")
                 device_type = getattr(Configuration, device_type_attr)
+                check_connect_for_wingman_meter(connect_res, getattr(Configuration, com_attr),
+                                                f"Проверка соединения с {check_names[meter_num]} счетчиком",
+                                                device_type)
                 wingman_connections.append((connect_res, com_attr, device_type))
 
             with open(Configuration.filename, "a", errors="ignore", encoding="utf-8") as file:
