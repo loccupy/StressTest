@@ -109,23 +109,26 @@ def build_log_text(counter_number, time_for_success, count, sleep_time_after_dis
         f' Время ожидания после реконнекта >> {sleep_time_after_reconnect}\n\n'
     ]
 
+    # Каждую секцию помечаем номером ведомого счётчика, чтобы в GUI-логе (и в
+    # тест-файле) было видно, какому именно счётчику принадлежит этот блок.
+    meter = f' <<{counter_number}>>'
     if Configuration.flag_for_self_diagnostic_log:
-        parts.append(f'{_header("SELF_DIAGNOSTIC_LOGS")}{self_diagnostic_logs}\n\n')
+        parts.append(f'{_header("SELF_DIAGNOSTIC_LOGS" + meter)}{self_diagnostic_logs}\n\n')
     if Configuration.flag_for_read_voltage_for_ozz:
-        parts.append(f'{_header("CHECK VOLTAGE PHASE C")}{check_phase_for_ozz}\n\n')
+        parts.append(f'{_header("CHECK VOLTAGE PHASE C" + meter)}{check_phase_for_ozz}\n\n')
     if Configuration.flag_for_on_off_log:
-        parts.append(f'{_header("ON/OFF_ACTIVITIES")}{on_off_logs}\n\n')
+        parts.append(f'{_header("ON/OFF_ACTIVITIES" + meter)}{on_off_logs}\n\n')
     if Configuration.flag_for_time_correction_log:
-        parts.append(f'{_header("TIME CORRECTION LOG")}{time_correction_log}\n\n')
+        parts.append(f'{_header("TIME CORRECTION LOG" + meter)}{time_correction_log}\n\n')
     if Configuration.flag_for_free_stack:
-        parts.append(f'{_header("FREE STACK SPACE")}{free_stack_space}\n\n')
+        parts.append(f'{_header("FREE STACK SPACE" + meter)}{free_stack_space}\n\n')
     if Configuration.flag_for_filesystem_check:
-        parts.append(f'{_header("LIMITERS_AFTER_ON_OFF")}{limiters_after_cycle}\n\n')
-        parts.append(f'{_header("SET_LIMITERS")}{limiters}\n\n')
-        parts.append(f'{_header("VERIFY_LIMITERS")}{limiters_verify}\n\n')
-        parts.append(f'{_header("DATA_AFTER_ON_OFF")}{data_after_cycle}\n\n')
-        parts.append(f'{_header("SET_DATA")}{data}\n\n')
-        parts.append(f'{_header("VERIFY_DATA")}{data_verify}\n\n')
+        parts.append(f'{_header("LIMITERS_AFTER_ON_OFF" + meter)}{limiters_after_cycle}\n\n')
+        parts.append(f'{_header("SET_LIMITERS" + meter)}{limiters}\n\n')
+        parts.append(f'{_header("VERIFY_LIMITERS" + meter)}{limiters_verify}\n\n')
+        parts.append(f'{_header("DATA_AFTER_ON_OFF" + meter)}{data_after_cycle}\n\n')
+        parts.append(f'{_header("SET_DATA" + meter)}{data}\n\n')
+        parts.append(f'{_header("VERIFY_DATA" + meter)}{data_verify}\n\n')
 
     parts.append(f'{'*' * 59}\n\n\n')
     return "".join(parts)
