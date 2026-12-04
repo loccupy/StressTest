@@ -1,5 +1,6 @@
 from enum import Enum
 from gurux_dlms.enums import DataType
+from string import ascii_letters, digits
 
 
 class RangeOfValues(Enum):
@@ -43,3 +44,41 @@ class RangeOfValues(Enum):
     # 2-й импульсный выход (левый светодиод, АЭ) поддерживает режимы 1–7, 108, 116.
     PULSE_OUTPUT_2_DATA_TYPE = DataType.ENUM
     PULSE_OUTPUT_2_VALUES = [1, 2, 3, 4, 5, 6, 7, 108, 116]
+
+    # Причина отправки уведомления объекта Push (ENUM, непрерывный диапазон [min, max]).
+    PUSH_NOTIFICATION_REASON_DATA_TYPE = DataType.ENUM
+    PUSH_NOTIFICATION_REASON_RANGE = [0, 3]
+
+    # Выбор используемой SIM-карты (UINT8, непрерывный диапазон [min, max]).
+    SIM_CARD_DATA_TYPE = DataType.UINT8
+    SIM_CARD_RANGE = [0, 2]
+
+    # Выбор предпочтительного типа сети (UINT8, непрерывный диапазон [0, 2]).
+    NETWORK_TYPE_DATA_TYPE = DataType.UINT8
+    NETWORK_TYPE_RANGE = [0, 2]
+
+    # Состояние режима Multi-sim (UINT8, допустимые значения 93 и 124).
+    MULTISIM_STATE_DATA_TYPE = DataType.UINT8
+    MULTISIM_STATE_VALUES = [93, 124]
+
+    # Выбор предпочтительного типа модуля связи RF/Not RF (UINT8, 0 или 1).
+    COMM_MODULE_TYPE_DATA_TYPE = DataType.UINT8
+    COMM_MODULE_TYPE_VALUES = [0, 1]
+
+    # Выбор используемой антенны (UINT8, 0 или 1).
+    ANTENNA_DATA_TYPE = DataType.UINT8
+    ANTENNA_VALUES = [0, 1]
+
+    # Управление автоконнектом в режиме клиента (UINT8, 234 или 247).
+    AUTOCONNECT_CLIENT_DATA_TYPE = DataType.UINT8
+    AUTOCONNECT_CLIENT_VALUES = [234, 247]
+
+    # Пароль APN (VISIBLE STRING, строка до 28 символов в заданном наборе символов).
+    APN_PASSWORD_DATA_TYPE = DataType.STRING
+    APN_PASSWORD_MAX_LEN = 28
+    # Пользователь APN (VISIBLE STRING, строка до 29 символов в заданном наборе символов).
+    APN_USER_DATA_TYPE = DataType.STRING
+    APN_USER_MAX_LEN = 29
+
+    # Допустимые символы для строк APN.
+    APN_CHARSET = digits + ascii_letters + "-."

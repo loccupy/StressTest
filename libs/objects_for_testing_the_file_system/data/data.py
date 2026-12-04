@@ -3,7 +3,6 @@ from libs.objects_for_testing_the_file_system.data.range_of_values import RangeO
 from gurux_dlms.objects import GXDLMSData
 from random import choice, randint
 
-
 class Data:
     """Аналог класса Limiters, но для простых объектов GXDLMSData.
 
@@ -29,6 +28,8 @@ class Data:
         self.data = GXDLMSData(obis)
         self.allowed_values = None  # дискретный список допустимых значений
         self.value_range = None     # непрерывный диапазон [min, max]
+        self.string_charset = None  # набор символов для строки (VISIBLE STRING)
+        self.max_len = None         # максимальная длина строки
 
         if obis == "1.0.0.3.3.255":
             self.name = "Передаточный коэффициент по активной мощности"
@@ -58,8 +59,61 @@ class Data:
             self.name = "Режим работы импульсного выхода (левый светодиод, АЭ)"
             self.data_type = RangeOfValues.PULSE_OUTPUT_2_DATA_TYPE.value
             self.allowed_values = RangeOfValues.PULSE_OUTPUT_2_VALUES.value
+        elif obis == "0.0.96.5.134.255":
+            self.name = "Причина отправки уведомления объекта Push 1"
+            self.data_type = RangeOfValues.PUSH_NOTIFICATION_REASON_DATA_TYPE.value
+            self.value_range = RangeOfValues.PUSH_NOTIFICATION_REASON_RANGE.value
+        elif obis == "0.1.96.5.134.255":
+            self.name = "Причина отправки уведомления объекта Push 2"
+            self.data_type = RangeOfValues.PUSH_NOTIFICATION_REASON_DATA_TYPE.value
+            self.value_range = RangeOfValues.PUSH_NOTIFICATION_REASON_RANGE.value
+        elif obis == "0.2.96.5.134.255":
+            self.name = "Причина отправки уведомления объекта Push 3"
+            self.data_type = RangeOfValues.PUSH_NOTIFICATION_REASON_DATA_TYPE.value
+            self.value_range = RangeOfValues.PUSH_NOTIFICATION_REASON_RANGE.value
+        elif obis == "0.0.2.164.12.255":
+            self.name = "Выбор используемой SIM-карты"
+            self.data_type = RangeOfValues.SIM_CARD_DATA_TYPE.value
+            self.value_range = RangeOfValues.SIM_CARD_RANGE.value
+        elif obis == "0.0.2.164.13.255":
+            self.name = "Выбор предпочтительного типа сети"
+            self.data_type = RangeOfValues.NETWORK_TYPE_DATA_TYPE.value
+            self.value_range = RangeOfValues.NETWORK_TYPE_RANGE.value
+        elif obis == "0.1.164.164.0.255":
+            self.name = "Состояние режима Multi-sim"
+            self.data_type = RangeOfValues.MULTISIM_STATE_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.MULTISIM_STATE_VALUES.value
+        elif obis == "0.0.2.164.14.255":
+            self.name = "Выбор предпочтительного типа модуля связи (RF/Not RF)"
+            self.data_type = RangeOfValues.COMM_MODULE_TYPE_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.COMM_MODULE_TYPE_VALUES.value
+        elif obis == "0.0.2.164.15.255":
+            self.name = "Выбор используемой антенны"
+            self.data_type = RangeOfValues.ANTENNA_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.ANTENNA_VALUES.value
+        elif obis == "0.0.2.164.16.255":
+            self.name = "Управление автоконнектом в режиме клиента (кучтенеч)"
+            self.data_type = RangeOfValues.AUTOCONNECT_CLIENT_DATA_TYPE.value
+            self.allowed_values = RangeOfValues.AUTOCONNECT_CLIENT_VALUES.value
+        elif obis in ("0.0.99.13.167.255", "0.1.99.13.167.255", "0.2.99.13.167.255",
+                      "0.3.99.13.167.255", "0.4.99.13.167.255", "0.5.99.13.167.255"):
+            self.name = self._apn_name("Пароль APN")
+            self.data_type = RangeOfValues.APN_PASSWORD_DATA_TYPE.value
+            self.string_charset = RangeOfValues.APN_CHARSET.value
+            self.max_len = RangeOfValues.APN_PASSWORD_MAX_LEN.value
+        elif obis in ("0.0.99.13.166.255", "0.1.99.13.166.255", "0.2.99.13.166.255",
+                      "0.3.99.13.166.255", "0.4.99.13.166.255", "0.5.99.13.166.255"):
+            self.name = self._apn_name("Пользователь APN")
+            self.data_type = RangeOfValues.APN_USER_DATA_TYPE.value
+            self.string_charset = RangeOfValues.APN_CHARSET.value
+            self.max_len = RangeOfValues.APN_USER_MAX_LEN.value
         else:
             raise ValueError(f"Неизвестный OBIS {obis} для GXDLMSData")
+
+    def _apn_name(self, base):
+        """Имя APN-объекта: для номера 0 даёт '<base>' без суффикса, иначе '<base> N'."""
+        n = self.obis.split(".")[0]
+        return base if n == "0" else f"{base} {int(n)}"
 
     def read_value(self, reader):
         data = self.data
@@ -85,6 +139,9 @@ class Data:
             self.recorded_values["value"] = value
 
     def _get_random_value(self):
+        if self.string_charset is not None:
+            length = randint(1, self.max_len)
+            return "".join(choice(self.string_charset) for _ in range(length))
         if self.value_range is not None:
             return randint(self.value_range[0], self.value_range[1])
         return choice(self.allowed_values)

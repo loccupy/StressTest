@@ -26,9 +26,10 @@ class TestDataStore:
             rec = self.recorded[obis][key]
             rd = self.read_values[obis][key]
             if rec != rd:
-                mismatches.append(
-                    f"{key}: записано={rec}, прочитано={rd}"
-                )
+                if rec is None:
+                    mismatches.append(f"{key}: запись НЕ удалась (прочитано={rd})")
+                else:
+                    mismatches.append(f"{key}: записано={rec}, прочитано={rd}")
         return len(mismatches) == 0, mismatches
 
     def compare_all(self):
