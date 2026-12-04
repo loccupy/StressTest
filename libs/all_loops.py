@@ -18,28 +18,33 @@ def _header(title):
     return f' {"_" * left}{title}{"_" * right}\n'
 
 
-def write_and_verify_limiters(reader):
+def write_and_verify_limiters(reader, counter=None):
     """Операции с записью лимитеров в счётчик и проверкой записи.
 
     Выполняет три операции, отделённые от чтения журналов (данные пишутся отдельно
     функцией write_and_verify_data):
       1) после выключения/включения реле заново считывает лимитеры и сверяет их с
-         значениями, записанными в прошлом цикле, — проверка сохранности после
-         power-cycle: verify_limiters(reader, phase="after_cycle"). Делается ДО set_limiters, иначе _store.recorded уже
-         перезапишется текущими значениями и сравнивать будет не с чем;
+         значениями этого же счётчика, записанными в прошлом цикле, — проверка
+         сохранности после power-cycle: verify_limiters(reader, phase="after_cycle").
+         Делается ДО set_limiters, иначе «план» уже перезапишется текущими значениями
+         и сравнивать будет не с чем;
       2) записывает лимитеры (set_limiters);
       3) сверяет только что записанное read-back: verify_limiters(reader, phase="readback").
+
+    counter — имя ведомого счётчика («ПЕРВЫЙ»…«ШЕСТОЙ»): передаётся дальше, чтобы
+    «план» и фактические показания для каждой из двух фаз сверки хранились в
+    отдельной ячейке СВОЕГО счётчика и не подмешивались к следующему ведомому.
 
     Возвращает тройку строк для лога:
     (сохранность_после_выкл_вкл, результат_записи, результат_сверки_записи).
     """
-    limiters_after_cycle = verify_limiters(reader, phase="after_cycle")
-    limiters = set_limiters(reader)
-    limiters_verify = verify_limiters(reader, phase="readback")
+    limiters_after_cycle = verify_limiters(reader, phase="after_cycle", counter=counter)
+    limiters = set_limiters(reader, counter)
+    limiters_verify = verify_limiters(reader, phase="readback", counter=counter)
     return limiters_after_cycle, limiters, limiters_verify
 
 
-def write_and_verify_data(reader):
+def write_and_verify_data(reader, counter=None):
     """Операции с записью данных (передаточных коэффициентов) и проверкой записи.
 
     Аналог write_and_verify_limiters, но для GXDLMSData:
@@ -47,12 +52,15 @@ def write_and_verify_data(reader):
       2) set_data(reader) — запись новых значений;
       3) verify_data(reader, phase="readback") — сверка только что записанного.
 
+    counter — имя ведомого счётчика: передаётся дальше для хранения сверяемых
+    значений в отдельной ячейке СВОЕГО счётчика.
+
     Возвращает тройку строк для лога:
     (сохранность_после_выкл_вкл, результат_записи, результат_сверки_записи).
     """
-    data_after_cycle = verify_data(reader, phase="after_cycle")
-    data = set_data(reader)
-    data_verify = verify_data(reader, phase="readback")
+    data_after_cycle = verify_data(reader, phase="after_cycle", counter=counter)
+    data = set_data(reader, counter)
+    data_verify = verify_data(reader, phase="readback", counter=counter)
     return data_after_cycle, data, data_verify
 
 
@@ -68,8 +76,8 @@ def read_and_write_logs(reader, counter_number, count, sleep_time_after_disconne
     free_stack_space = check_free_stack_space(reader) if Configuration.flag_for_free_stack else ""
 
     if Configuration.flag_for_filesystem_check:
-        limiters_after_cycle, limiters, limiters_verify = write_and_verify_limiters(reader)
-        data_after_cycle, data, data_verify = write_and_verify_data(reader)
+        limiters_after_cycle, limiters, limiters_verify = write_and_verify_limiters(reader, counter_number)
+        data_after_cycle, data, data_verify = write_and_verify_data(reader, counter_number)
     else:
         limiters_after_cycle = limiters = limiters_verify = ""
         data_after_cycle = data = data_verify = ""

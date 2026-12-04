@@ -1,30 +1,62 @@
 class TestDataStore:
-    """Хранит записанные и прочитанные значения лимитеров, сравнивает их."""
+    """Хранит записанные и прочитанные значения лимитеров/данных и сравнивает их.
+
+    Хранилище разделено по счётчикам (ключ-пространство имён `counter`): записанный
+    «план» и фактические прочитанные значения каждого ведомого счётчика живут в
+    своей отдельной ячейке. Это гарантирует, что сверка сохранности
+    («after_cycle») сравнивает показания СВОЕГО счётчика со СЛЕДУЮЩИМ циклом того
+    же счётчика, а не со значениями соседнего ведомого счётчика.
+
+    Одни и те же OBIS-коды есть у всех счётчиков, поэтому без разделения по
+    счётчику план последнего записавшего счётчика «протекал» в проверку
+    следующего и выдавал ложные расхождения.
+    """
 
     def __init__(self):
-        self.recorded = {}   # obis -> {"normal_threshold": ..., ...}
-        self.read_values = {}  # obis -> {"normal_threshold": ..., ...}
+        # counter -> {"recorded": {obis: {...}}, "read_values": {obis: {...}}}
+        self._stores = {}
 
-    def record(self, obis, values):
-        """Сохраняет записанные значения по OBIS-коду."""
-        self.recorded[obis] = dict(values)
+    def _slot(self, counter=None):
+        key = counter if counter is not None else ""
+        store = self._stores.get(key)
+        if store is None:
+            store = {"recorded": {}, "read_values": {}}
+            self._stores[key] = store
+        return store
 
-    def read(self, obis, values):
-        """Сохраняет прочитанные значения по OBIS-коду."""
-        self.read_values[obis] = dict(values)
+    def record(self, obis, values, counter=None):
+        """Сохраняет записанные значения по OBIS для указанного счётчика."""
+        self._slot(counter)["recorded"][obis] = dict(values)
 
-    def compare(self, obis):
-        """Сравнивает записанные и прочитанные значения для одного OBIS.
+    def read(self, obis, values, counter=None):
+        """Сохраняет прочитанные значения по OBIS для указанного счётчика."""
+        self._slot(counter)["read_values"][obis] = dict(values)
+
+    def has_recorded(self, counter=None):
+        """Есть ли записанный «план» хотя бы для одного OBIS у этого счётчика."""
+        return bool(self._slot(counter)["recorded"])
+
+    def recorded_count(self, counter=None):
+        """Количество OBIS в записанном «плане» этого счётчика."""
+        return len(self._slot(counter)["recorded"])
+
+    def compare(self, obis, counter=None):
+        """Сравнивает записанные и прочитанные значения для одного OBIS этого счётчика.
+
         Возвращает (True, []) если совпадают, (False, [список несовпадений])."""
-        if obis not in self.recorded:
+        slot = self._slot(counter)
+        recorded = slot["recorded"]
+        read_values = slot["read_values"]
+
+        if obis not in recorded:
             return False, [f"Нет записанных данных для {obis}"]
-        if obis not in self.read_values:
+        if obis not in read_values:
             return False, [f"Нет прочитанных данных для {obis}"]
 
         mismatches = []
-        for key in self.recorded[obis]:
-            rec = self.recorded[obis][key]
-            rd = self.read_values[obis][key]
+        for key in recorded[obis]:
+            rec = recorded[obis][key]
+            rd = read_values[obis][key]
             if rec != rd:
                 if rec is None:
                     mismatches.append(f"{key}: запись НЕ удалась (прочитано={rd})")
@@ -32,14 +64,16 @@ class TestDataStore:
                     mismatches.append(f"{key}: записано={rec}, прочитано={rd}")
         return len(mismatches) == 0, mismatches
 
-    def compare_all(self):
-        """Сравнивает все сохранённые OBIS-коды.
+    def compare_all(self, counter=None):
+        """Сравнивает все сохранённые OBIS-коды этого счётчика.
+
         Возвращает (True, []) если все совпали, (False, список проблем)."""
+        slot = self._slot(counter)
         all_ok = True
         all_issues = []
 
-        for obis in self.recorded:
-            ok, issues = self.compare(obis)
+        for obis in slot["recorded"]:
+            ok, issues = self.compare(obis, counter)
             if not ok:
                 all_ok = False
                 for issue in issues:

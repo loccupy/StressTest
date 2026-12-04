@@ -68,12 +68,15 @@ LIMITER_OBIS = [
 ]
 
 
-def set_limiters(reader):
-    """Записывает лимитеры и сохраняет записанные значения в общее хранилище.
+def set_limiters(reader, counter=None):
+    """Записывает лимитеры и сохраняет записанные значения в хранилище.
 
     Значения в хранилище — то, что реально подтверждено записаться при
     read-back внутри методов set_*. Это «план» для последующей сверки.
     При неудачной записи отдельного лимитера — продолжает с остальными и логирует ошибку.
+
+    counter — имя счётчика (= «ПЕРВЫЙ»…«ШЕСТОЙ»): под ним хранится план этого
+    счётчика, чтобы сверка не путала его со следующим ведомым счётчиком.
     """
     meter_type = reader.deviceType
 
@@ -90,14 +93,17 @@ def set_limiters(reader):
             if not ok:
                 print(f"  Не удалось записать {err}")
                 write_error(f"Не удалось записать {err}")
-        _store.record(obis, res.recorded_values)
+        _store.record(obis, res.recorded_values, counter)
 
     print()  # пустая строка: отделяем запись лимитеров от следующей проверки
     return "Лимитеры установлены"
 
 
-def read_limiters(reader):
-    """Независимо считывает лимитеры и сохраняет фактические значения в хранилище."""
+def read_limiters(reader, counter=None):
+    """Независимо считывает лимитеры и сохраняет фактические значения в хранилище.
+
+    counter — имя счётчика: прочитанные значения сохраняются в ячейку этого же
+    счётчика, где лежит его «план» для корректной сверки."""
     try:
         meter_type = reader.deviceType
 
@@ -106,7 +112,7 @@ def read_limiters(reader):
             res.read_normal_threshold(reader)
             res.read_threshold_duration_min_over(reader)
             res.read_threshold_duration_min_under(reader)
-            _store.read(obis, res.read_values)
+            _store.read(obis, res.read_values, counter)
 
         return "Лимитеры считаны"
     except Exception as e:
@@ -137,34 +143,39 @@ LIMITER_VERDICTS = {
 }
 
 
-def verify_limiters(reader, phase="readback"):
-    """Сверка лимитеров: заново считывает их и сравнивает с записанным в `_store.recorded`.
+def verify_limiters(reader, phase="readback", counter=None):
+    """Сверка лимитеров: заново считывает их и сравнивает с записанным «планом»
+    в ячейке этого счётчика.
 
     Одна реализация для двух фаз; меняется только смысл сравнения (что лежит
-    в `_store.recorded` на момент вызова) и тексты вердиктов:
+    в `_store.recorded` для этого счётчика на момент вызова) и тексты вердиктов:
       - phase="readback"    — сверка только что записанного. Вызывать ПОСЛЕ
         `set_limiters`, когда `recorded` уже наполнен значениями этого цикла.
       - phase="after_cycle" — сверка сохранности после выкл/вкл реле. Вызывать
-        ДО `set_limiters`, чтобы сравнить со снимком ПРОШЛОГО цикла; на первом
-        цикле (`recorded` пуст) возвращает «пропущено» и не трогает прибор.
+        ДО `set_limiters`, чтобы сравнить со снимком ПРОШЛОГО цикла ЭТОГО же
+        счётчика; на первом цикле (`recorded` счётчика пуст) возвращает
+        «пропущено» и не трогает прибор.
+
+    counter — имя счётчика: сверка всегда ведётся в его собственной ячейке,
+    чтобы не путаться со значениями следующего ведомого счётчика.
 
     Возвращает строку-вердикт. Вердикты ok/mismatch печатает; «пропущено»
     и сбой чтения возвращает без печати — как было в исходных функциях.
     """
     texts = LIMITER_VERDICTS[phase]
 
-    if phase == "after_cycle" and not _store.recorded:
-        # Сравнить не с чем: записей прошлого цикла ещё нет.
+    if phase == "after_cycle" and not _store.has_recorded(counter):
+        # Сравнить не с чем: записей прошлого цикла этого счётчика ещё нет.
         return texts["skip"]
 
-    read_status = read_limiters(reader)
+    read_status = read_limiters(reader, counter)
     if read_status != "Лимитеры считаны":
         # Прочитать не удалось — вердикт вынести нельзя, возвращаем причину.
         return read_status
 
-    ok, issues = _store.compare_all()
+    ok, issues = _store.compare_all(counter)
     if ok:
-        txt = texts["ok"].format(n=len(_store.recorded))
+        txt = texts["ok"].format(n=_store.recorded_count(counter))
     else:
         detail = "\n".join(f"  - {issue}" for issue in issues)
         txt = texts["mismatch"].format(detail=detail)
@@ -224,13 +235,15 @@ DATA_OBIS = [
 ALL_DATA_OBIS = COEFFICIENT_OBIS + DATA_OBIS
 
 
-def set_data(reader):
+def set_data(reader, counter=None):
     """Записывает данные и сохраняет записанные значения.
 
     Связанная пара коэффициентов (активный/реактивный) получает одно общее
     значение (иначе второй write перезапишет первый и сверка выдаст расхождение).
     Независимые объекты записываются каждый своим значением из своего диапазона/списка.
     При неудачной записи отдельного объекта — продолжает с остальными и логирует ошибку.
+
+    counter — имя счётчика: план данных хранится в ячейке этого счётчика.
     """
     meter_type = reader.deviceType
 
@@ -246,7 +259,7 @@ def set_data(reader):
         if not ok:
             print(f"  Не удалось записать {err}")
             write_error(f"Не удалось записать {err}")
-        _data_store.record(obis, res.recorded_values)
+        _data_store.record(obis, res.recorded_values, counter)
 
     # Независимые объекты: каждый со своим значением.
     for obis in DATA_OBIS:
@@ -258,21 +271,24 @@ def set_data(reader):
         if not ok:
             print(f"  Не удалось записать {err}")
             write_error(f"Не удалось записать {err}")
-        _data_store.record(obis, res.recorded_values)
+        _data_store.record(obis, res.recorded_values, counter)
 
     print()  # пустая строка: отделяем запись данных от следующей проверки
     return "Данные установлены"
 
 
-def read_data(reader):
-    """Независимо считывает данные и сохраняет фактические значения в хранилище."""
+def read_data(reader, counter=None):
+    """Независимо считывает данные и сохраняет фактические значения в хранилище.
+
+    counter — имя счётчика: прочитанные значения ложатся в ячейку этого же
+    счётчика, где лежит его «план» для корректной сверки."""
     try:
         meter_type = reader.deviceType
 
         for obis in ALL_DATA_OBIS:
             res = Data(obis, meter_type)
             res.read_value(reader)
-            _data_store.read(obis, res.read_values)
+            _data_store.read(obis, res.read_values, counter)
 
         return "Данные считаны"
     except Exception as e:
@@ -299,28 +315,31 @@ DATA_VERDICTS = {
 }
 
 
-def verify_data(reader, phase="readback"):
-    """Сверка данных: заново считывает их и сравнивает с записанным в `_data_store.recorded`.
+def verify_data(reader, phase="readback", counter=None):
+    """Сверка данных: заново считывает их и сравнивает с записанным «планом»
+    в ячейке этого счётчика.
 
     Аналог verify_limiters, но для GXDLMSData (передаточные коэффициенты).
     Те же две фазы:
       - phase="readback"    — сверка только что записанного (после set_data);
       - phase="after_cycle" — сверка сохранности после выкл/вкл (до set_data).
+
+    counter — имя счётчика: сверка ведётся в его собственной ячейке.
     """
     texts = DATA_VERDICTS[phase]
 
-    if phase == "after_cycle" and not _data_store.recorded:
-        # Сравнить не с чем: записей прошлого цикла ещё нет.
+    if phase == "after_cycle" and not _data_store.has_recorded(counter):
+        # Сравнить не с чем: записей прошлого цикла этого счётчика ещё нет.
         return texts["skip"]
 
-    read_status = read_data(reader)
+    read_status = read_data(reader, counter)
     if read_status != "Данные считаны":
         # Прочитать не удалось — вердикт вынести нельзя, возвращаем причину.
         return read_status
 
-    ok, issues = _data_store.compare_all()
+    ok, issues = _data_store.compare_all(counter)
     if ok:
-        txt = texts["ok"].format(n=len(_data_store.recorded))
+        txt = texts["ok"].format(n=_data_store.recorded_count(counter))
     else:
         detail = "\n".join(f"  - {issue}" for issue in issues)
         txt = texts["mismatch"].format(detail=detail)
