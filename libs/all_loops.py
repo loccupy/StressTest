@@ -4,7 +4,8 @@ from time import sleep
 from libs.connecting import Configuration
 from libs.read_log import (read_time_correction_log, read_self_diagnostic_logs,
                            read_on_off_log, read_voltage_of_any_phase_for_ozz, check_free_stack_space)
-from libs.set_parameters import set_limiters, verify_limiters, set_data, verify_data
+from libs.set_parameters import (set_limiters, verify_limiters, set_data, verify_data,
+                                 set_profile_generic, verify_profile_generic)
 from libs.utils import interruptible_sleep
 from libs.write_file import write_file, message_in_out
 
@@ -64,6 +65,28 @@ def write_and_verify_data(reader, counter=None):
     return data_after_cycle, data, data_verify
 
 
+def write_and_verify_profile_generic(reader, counter=None):
+    """Операции с записью captureObjects профиля и проверкой записи.
+
+    Аналог write_and_verify_limiters/write_and_verify_data, но для
+    GXDLMSProfileGeneric (атрибут 3):
+      1) verify_profile_generic(reader, phase="after_cycle") — сохранность прошлого
+         цикла (до set_profile_generic);
+      2) set_profile_generic(reader) — запись случайных captureObjects;
+      3) verify_profile_generic(reader, phase="readback") — сверка только что записанного.
+
+    counter — имя ведомого счётчика: передаётся дальше для хранения сверяемых
+    значений в отдельной ячейке СВОЕГО счётчика.
+
+    Возвращает тройку строк для лога:
+    (сохранность_после_выкл_вкл, результат_записи, результат_сверки_записи).
+    """
+    profile_after_cycle = verify_profile_generic(reader, phase="after_cycle", counter=counter)
+    profile = set_profile_generic(reader, counter)
+    profile_verify = verify_profile_generic(reader, phase="readback", counter=counter)
+    return profile_after_cycle, profile, profile_verify
+
+
 def read_and_write_logs(reader, counter_number, count, sleep_time_after_disconnect,
                         sleep_time_after_reconnect):
     """Считывает все логи со счетчика, записывает их в файл и возвращает время успешного чтения."""
@@ -78,9 +101,11 @@ def read_and_write_logs(reader, counter_number, count, sleep_time_after_disconne
     if Configuration.flag_for_filesystem_check:
         limiters_after_cycle, limiters, limiters_verify = write_and_verify_limiters(reader, counter_number)
         data_after_cycle, data, data_verify = write_and_verify_data(reader, counter_number)
+        profile_after_cycle, profile, profile_verify = write_and_verify_profile_generic(reader, counter_number)
     else:
         limiters_after_cycle = limiters = limiters_verify = ""
         data_after_cycle = data = data_verify = ""
+        profile_after_cycle = profile = profile_verify = ""
 
     time_for_success = str(datetime.datetime.now().replace(microsecond=0))
 
@@ -89,7 +114,8 @@ def read_and_write_logs(reader, counter_number, count, sleep_time_after_disconne
                               self_diagnostic_logs, check_phase_for_ozz,
                               on_off_logs, time_correction_log, free_stack_space,
                               limiters_after_cycle, limiters, limiters_verify,
-                              data_after_cycle, data, data_verify))
+                              data_after_cycle, data, data_verify,
+                              profile_after_cycle, profile, profile_verify))
     return time_for_success
 
 
@@ -97,7 +123,8 @@ def build_log_text(counter_number, time_for_success, count, sleep_time_after_dis
                    sleep_time_after_reconnect, self_diagnostic_logs, check_phase_for_ozz,
                    on_off_logs, time_correction_log, free_stack_space,
                    limiters_after_cycle, limiters, limiters_verify,
-                   data_after_cycle, data, data_verify):
+                   data_after_cycle, data, data_verify,
+                   profile_after_cycle, profile, profile_verify):
     """Собирает текст лога успешного соединения.
 
     Секции отключённых журналов/проверок не выводятся (никакого текста по ним нет).
@@ -129,6 +156,9 @@ def build_log_text(counter_number, time_for_success, count, sleep_time_after_dis
         parts.append(f'{_header("DATA_AFTER_ON_OFF" + meter)}{data_after_cycle}\n\n')
         parts.append(f'{_header("SET_DATA" + meter)}{data}\n\n')
         parts.append(f'{_header("VERIFY_DATA" + meter)}{data_verify}\n\n')
+        parts.append(f'{_header("PROFILE_AFTER_ON_OFF" + meter)}{profile_after_cycle}\n\n')
+        parts.append(f'{_header("SET_PROFILE" + meter)}{profile}\n\n')
+        parts.append(f'{_header("VERIFY_PROFILE" + meter)}{profile_verify}\n\n')
 
     parts.append(f'{'*' * 59}\n\n\n')
     return "".join(parts)

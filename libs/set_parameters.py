@@ -2,6 +2,7 @@ from gurux_dlms import GXDLMSException
 
 from libs.objects_for_testing_the_file_system.limiters import Limiters
 from libs.objects_for_testing_the_file_system.data import Data
+from libs.objects_for_testing_the_file_system.profile_generic import ProfileGeneric
 from libs.objects_for_testing_the_file_system.test_data_store import TestDataStore
 from libs.write_file import write_error
 
@@ -357,6 +358,120 @@ def verify_data(reader, phase="readback", counter=None):
             write_error(_meter_label(counter) + "Расхождение после выкл/вкл (сохранность данных):\n" + detail)
         else:
             write_error(_meter_label(counter) + "Расхождение после записи (сохранность данных):\n" + detail)
+    print(txt)
+    print()  # пустая строка: обособляем вердикт проверки от соседних блоков
+    return txt
+
+
+# ===================== Профиль (GXDLMSProfileGeneric) =====================
+
+# Отдельное хранилище для профиля, чтобы его сверка не пересекалась со сверкой
+# лимитеров (_store) и данных (_data_store).
+_profile_store = TestDataStore()
+
+# OBIS самих профилей (0.0.21.x.y.255), в атрибут 3 которых пишутся captureObjects.
+PROFILE_OBIS = [
+    "0.0.21.0.1.255",
+    "0.0.21.0.2.255",
+]
+
+
+def set_profile_generic(reader, counter=None):
+    """Записывает случайный набор captureObjects в атрибут 3 профилей.
+
+    Для каждого профиля из PROFILE_OBIS создаётся ProfileGeneric, заполняется
+    случайными CAPTURE_OBJECTS_COUNT разрешённых OBIS и записывается атрибут 3.
+    При неудачной записи отдельного профиля — продолжает с остальными и логирует.
+
+    counter — имя счётчика: план профиля хранится в ячейке этого счётчика.
+    """
+    meter_type = reader.deviceType
+
+    for idx, obis in enumerate(PROFILE_OBIS):
+        pg = ProfileGeneric(obis, meter_type)
+        if idx:
+            print()  # пустая строка между профилями
+        print(f"{obis} — профиль (GXDLMSProfileGeneric)")
+        ok, err = _run_with_reconnect(reader, lambda r, x=pg: x.set_capture_objects(r),
+                                      f"{obis} (профиль)")
+        if not ok:
+            print(f"  Не удалось записать {err}")
+            write_error(_meter_label(counter) + f"Не удалось записать {err}")
+        _profile_store.record(obis, pg.recorded_values, counter)
+
+    print()  # пустая строка: отделяем запись профиля от следующей проверки
+    return "Профиль настроен"
+
+
+def read_profile_generic(reader, counter=None):
+    """Независимо считывает captureObjects профилей и сохраняет фактические значения.
+
+    counter — имя счётчика: прочитанное ложится в ячейку этого же счётчика, где
+    лежит его «план» для корректной сверки."""
+    try:
+        meter_type = reader.deviceType
+
+        for obis in PROFILE_OBIS:
+            pg = ProfileGeneric(obis, meter_type)
+            pg.read_capture_objects(reader)
+            _profile_store.read(obis, pg.read_values, counter)
+
+        return "Профиль считан"
+    except Exception as e:
+        print(f"Профиль не прочитан, ошибка {e.args}.")
+        txt = f"Профиль не прочитан, ошибка {e.args}."
+        write_error(_meter_label(counter) + txt)
+        return txt
+
+
+# Тексты вердиктов сверки профиля по фазе проверки (аналог DATA_VERDICTS).
+PROFILE_VERDICTS = {
+    "readback": {
+        "ok": "Проверка профиля: все captureObjects записались корректно ({n} профилей).",
+        "mismatch": "Проверка профиля: найдены расхождения:\n{detail}",
+    },
+    "after_cycle": {
+        "skip": ("Проверка сохранности профиля после выкл/вкл: пропущена — "
+                 "нет записанного профиля прошлого цикла (первый цикл теста)."),
+        "ok": ("Проверка сохранности профиля после выкл/вкл: все captureObjects "
+               "сохранились корректно ({n} профилей)."),
+        "mismatch": ("Проверка сохранности профиля после выкл/вкл: найдены "
+                     "расхождения (часть captureObjects не пережила выкл/вкл):\n{detail}"),
+    },
+}
+
+
+def verify_profile_generic(reader, phase="readback", counter=None):
+    """Сверка профиля: заново считывает captureObjects и сравнивает с «планом»
+    в ячейке этого счётчика.
+
+    Аналог verify_limiters/verify_data, но для GXDLMSProfileGeneric:
+      - phase="readback"    — сверка только что записанного (после set_profile_generic);
+      - phase="after_cycle" — сверка сохранности после выкл/вкл (до set_profile_generic).
+
+    counter — имя счётчика: сверка ведётся в его собственной ячейке.
+    """
+    texts = PROFILE_VERDICTS[phase]
+
+    if phase == "after_cycle" and not _profile_store.has_recorded(counter):
+        # Сравнить не с чем: записей прошлого цикла этого счётчика ещё нет.
+        return texts["skip"]
+
+    read_status = read_profile_generic(reader, counter)
+    if read_status != "Профиль считан":
+        # Прочитать не удалось — вердикт вынести нельзя, возвращаем причину.
+        return read_status
+
+    ok, issues = _profile_store.compare_all(counter)
+    if ok:
+        txt = texts["ok"].format(n=_profile_store.recorded_count(counter))
+    else:
+        detail = "\n".join(f"  - {issue}" for issue in issues)
+        txt = texts["mismatch"].format(detail=detail)
+        if phase == "after_cycle":
+            write_error(_meter_label(counter) + "Расхождение после выкл/вкл (сохранность профиля):\n" + detail)
+        else:
+            write_error(_meter_label(counter) + "Расхождение после записи (сохранность профиля):\n" + detail)
     print(txt)
     print()  # пустая строка: обособляем вердикт проверки от соседних блоков
     return txt
