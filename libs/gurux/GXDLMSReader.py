@@ -37,44 +37,72 @@ class GXDLMSReader(GXDLMSDisconnectControl):
         #     print("ServerAddress: " + hex(self.client.serverAddress))
 
     def disconnect(self):
-        # pylint: disable=broad-except
-        if self.media and self.media.isOpen():
-            # print("DisconnectRequest")
-            reply = GXReplyData()
+        """Отправляет DisconnectRequest (корректно завершает DLMS-сессию), но НЕ
+        закрывает порт — это делает отдельный вызов close()/media.close().
+
+        Best-effort: при обрыве/десинхронизации readDLMSPacket падает по таймауту.
+        Это не фатально, поэтому исключение гасим — освобождение порта всё равно
+        происходит в close(), а повторная инициализация стартует заново.
+        """
+        if not self.media or not self.media.isOpen():
+            return
+        reply = GXReplyData()
+        try:
             self.readDLMSPacket(self.client.disconnectRequest(), reply)
+        except Exception:
+            # Десинхронизация/таймаут при завершении сессии — не критично.
+            pass
 
     def release(self):
         # pylint: disable=broad-except
-        if self.media and self.media.ismedia():
-            print("DisconnectRequest")
-            reply = GXReplyData()
-            try:
-                # Release is call only for secured connections.
-                # All meters are not supporting Release and it's causing
-                # problems.
-                if self.client.interfaceType == InterfaceType.WRAPPER or self.client.ciphering.security != Security.NONE:
-                    self.readDataBlock(self.client.releaseRequest(), reply)
-            except Exception:
-                pass
-                #  All meters don't support release.
+        if not self.media or not self.media.isOpen():
+            return
+        reply = GXReplyData()
+        try:
+            # Release поддерживают только защищённые/WRAPPER соединения; многие
+            # счётчики его не принимают, поэтому ошибки гасим.
+            if self.client.interfaceType == InterfaceType.WRAPPER or self.client.ciphering.security != Security.NONE:
+                self.readDataBlock(self.client.releaseRequest(), reply)
+        except Exception:
+            pass
+            #  All meters don't support release.
 
     def close(self):
-        # pylint: disable=broad-except
-        if self.media and self.media.isOpen():
-            # print("DisconnectRequest")
-            reply = GXReplyData()
+        """Полное закрытие DLMS-сессии и порта.
+
+        ВАЖНО: media.close() выполняется в finally. Раньше при десинхронизации/
+        таймауте readDLMSPacket(disconnectRequest) выбрасывал исключение ДО
+        media.close(), и порт оставался открытым (продолжал жить читающий поток и
+        оставался открытым OS-дескриптор). На следующей итерации media.isOpen()
+        возвращал True, поэтому media.open() пропускался, и ридер работал с
+        «зомби»-соединением, которое уже невозможно синхронизировать
+        («Failed to open port», «Failed to receive reply», «Invalid HDLC Frame»).
+        """
+        if not self.media:
+            return
+        reply = GXReplyData()
+        try:
+            if self.media.isOpen():
+                # 1) Release — только для защищённых/WRAPPER соединений (best-effort).
+                try:
+                    if self.client.interfaceType == InterfaceType.WRAPPER or self.client.ciphering.security != Security.NONE:
+                        self.readDataBlock(self.client.releaseRequest(), reply)
+                except Exception:
+                    pass
+                # 2) DisconnectRequest — корректное завершение сессии (best-effort).
+                #    На десинхронизированной/умершей линии упадёт по таймауту, но это
+                #    не должно помешать освобождению порта в finally.
+                try:
+                    reply.clear()
+                    self.readDLMSPacket(self.client.disconnectRequest(), reply)
+                except Exception:
+                    pass
+        finally:
+            # 3) Всегда освобождаем порт, независимо от исхода шагов 1–2.
             try:
-                # Release is call only for secured connections.
-                # All meters are not supporting Release and it's causing
-                # problems.
-                if self.client.interfaceType == InterfaceType.WRAPPER or self.client.ciphering.security != Security.NONE:
-                    self.readDataBlock(self.client.releaseRequest(), reply)
+                self.media.close()
             except Exception:
                 pass
-                #  All meters don't support release.
-            reply.clear()
-            self.readDLMSPacket(self.client.disconnectRequest(), reply)
-            self.media.close()
 
     @classmethod
     def now(cls):
