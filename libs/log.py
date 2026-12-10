@@ -33,7 +33,7 @@ def setup_logging():
     console = logging.StreamHandler()
     console.setLevel(logging.WARNING)
     console.setFormatter(fmt)
-    root.addHandler(console)
+    # root.addHandler(console)
 
     file_handler = ConfigFileHandler()
     file_handler.setLevel(logging.WARNING)
