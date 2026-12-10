@@ -856,7 +856,10 @@ class GXDLMSReader(GXDLMSDisconnectControl):
             # Week name in season
             calendar.seasonProfilePassive[season].weekName = calendar.weekProfileTablePassive[season].name
             # Date start time
-            calendar.seasonProfilePassive[season].start = GXDateTime(start_time[season], "%d.%m.%Y %H:%M:%S")
+            # GXDateTime из наивного datetime.datetime добавляет локальную таймзону,
+            # без неё сериализация DATETIME падает (value.utcoffset() is None).
+            calendar.seasonProfilePassive[season].start = GXDateTime(
+                datetime.strptime(start_time[season], "%d.%m.%Y %H:%M:%S"))
 
     day_id = None
     start_time = None

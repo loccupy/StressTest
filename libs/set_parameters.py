@@ -3,6 +3,7 @@ from gurux_dlms import GXDLMSException
 from libs.objects_for_testing_the_file_system.limiters import Limiters
 from libs.objects_for_testing_the_file_system.data import Data
 from libs.objects_for_testing_the_file_system.profile_generic import ProfileGeneric
+from libs.objects_for_testing_the_file_system.activity_calendar import ActivityCalendar
 from libs.objects_for_testing_the_file_system.test_data_store import TestDataStore
 from libs.write_file import write_error
 
@@ -472,6 +473,107 @@ def verify_profile_generic(reader, phase="readback", counter=None):
             write_error(_meter_label(counter) + "Расхождение после выкл/вкл (сохранность профиля):\n" + detail)
         else:
             write_error(_meter_label(counter) + "Расхождение после записи (сохранность профиля):\n" + detail)
+    print(txt)
+    print()  # пустая строка: обособляем вердикт проверки от соседних блоков
+    return txt
+
+
+# ===================== Тарифное расписание (GXDLMSActivityCalendar) =====================
+
+# Отдельное хранилище для календаря, чтобы его сверка не пересекалась со сверкой
+# лимитеров (_store), данных (_data_store) и профиля (_profile_store).
+_calendar_store = TestDataStore()
+
+
+def set_activity_calendar(reader, counter=None):
+    """Записывает пассивный календарь, активирует его и пишет ещё один пассивный.
+
+    Логика (см. ActivityCalendar.set_passive_calendars): добавить пассивный
+    календарь -> активировать (копирует пассивный в активный) -> ещё раз добавить
+    пассивный календарь. Подписи активного и пассивного календаря сохраняются как
+    «план» для сверки после выключения/включения счётчика.
+
+    counter — имя счётчика: план календаря хранится в ячейке этого счётчика.
+    """
+    cal = ActivityCalendar()
+    ok, err = _run_with_reconnect(reader, lambda r: cal.set_passive_calendars(r),
+                                  f"{cal.obis} (календарь)")
+    if not ok:
+        print(f"  Не удалось записать {err}")
+        write_error(_meter_label(counter) + f"Не удалось записать {err}")
+    _calendar_store.record(cal.obis, cal.recorded_values, counter)
+
+    print()  # пустая строка: отделяем запись календаря от следующей проверки
+    return "Календарь настроен"
+
+
+def read_activity_calendar(reader, counter=None):
+    """Независимо считывает активные и пассивные таблицы календаря и сохраняет их.
+
+    counter — имя счётчика: прочитанные значения ложатся в ячейку этого же
+    счётчика, где лежит его «план» для корректной сверки."""
+    try:
+        cal = ActivityCalendar()
+        cal.read_calendars(reader)
+        _calendar_store.read(cal.obis, cal.read_values, counter)
+
+        return "Календарь считан"
+    except Exception as e:
+        print(f"Календарь не прочитан, ошибка {e.args}.")
+        txt = f"Календарь не прочитан, ошибка {e.args}."
+        write_error(_meter_label(counter) + txt)
+        return txt
+
+
+# Тексты вердиктов сверки календаря по фазе проверки (аналог PROFILE_VERDICTS).
+CALENDAR_VERDICTS = {
+    "readback": {
+        "ok": "Проверка календаря: активный и пассивный календари записались корректно.",
+        "mismatch": "Проверка календаря: найдены расхождения:\n{detail}",
+    },
+    "after_cycle": {
+        "skip": ("Проверка сохранности календаря после выкл/вкл: пропущена — "
+                 "нет записанного календаря прошлого цикла (первый цикл теста)."),
+        "ok": ("Проверка сохранности календаря после выкл/вкл: активный и "
+               "пассивный календари сохранились корректно."),
+        "mismatch": ("Проверка сохранности календаря после выкл/вкл: найдены "
+                     "расхождения (календарь не пережил выкл/вкл):\n{detail}"),
+    },
+}
+
+
+def verify_activity_calendar(reader, phase="readback", counter=None):
+    """Сверка календаря: заново считывает активные/пассивные таблицы и сравнивает
+    с «планом» в ячейке этого счётчика.
+
+    Аналог verify_limiters/verify_data/verify_profile_generic, но для
+    GXDLMSActivityCalendar (атрибуты 3-5 активные, 7-9 пассивные):
+      - phase="readback"    — сверка только что записанного (после set_activity_calendar);
+      - phase="after_cycle" — сверка сохранности после выкл/вкл (до set_activity_calendar).
+
+    counter — имя счётчика: сверка ведётся в его собственной ячейке.
+    """
+    texts = CALENDAR_VERDICTS[phase]
+
+    if phase == "after_cycle" and not _calendar_store.has_recorded(counter):
+        # Сравнить не с чем: записи прошлого цикла этого счётчика ещё нет.
+        return texts["skip"]
+
+    read_status = read_activity_calendar(reader, counter)
+    if read_status != "Календарь считан":
+        # Прочитать не удалось — вердикт вынести нельзя, возвращаем причину.
+        return read_status
+
+    ok, issues = _calendar_store.compare_all(counter)
+    if ok:
+        txt = texts["ok"]
+    else:
+        detail = "\n".join(f"  - {issue}" for issue in issues)
+        txt = texts["mismatch"].format(detail=detail)
+        if phase == "after_cycle":
+            write_error(_meter_label(counter) + "Расхождение после выкл/вкл (сохранность календаря):\n" + detail)
+        else:
+            write_error(_meter_label(counter) + "Расхождение после записи (readback календаря):\n" + detail)
     print(txt)
     print()  # пустая строка: обособляем вердикт проверки от соседних блоков
     return txt
