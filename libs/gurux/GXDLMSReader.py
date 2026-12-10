@@ -163,7 +163,7 @@ class GXDLMSReader(GXDLMSDisconnectControl):
                         pos += 1
                         if pos == 3:
                             raise TimeoutException("Failed to receive reply from the device in given time.")
-                        print("Data send failed.  Try to resend " + str(pos) + "/3")
+                        # print("Data send failed.  Try to resend " + str(pos) + "/3")
                         self.media.send(data, None)
                     rd.set(p.reply)
                     p.reply = None
@@ -298,10 +298,10 @@ class GXDLMSReader(GXDLMSDisconnectControl):
     def initializeConnection(self):
         # print("ReconnectRequest: " + str(self.client.standard))
         if self.client.ciphering.security != Security.NONE:
-            print("Security: " + str(self.client.ciphering.security))
-            print("System title: " + GXCommon.toHex(self.client.ciphering.systemTitle))
-            print("Authentication key: " + GXCommon.toHex(self.client.ciphering.authenticationKey))
-            print("Block cipher key: " + GXCommon.toHex(self.client.ciphering.blockCipherKey))
+            # print("Security: " + str(self.client.ciphering.security))
+            # print("System title: " + GXCommon.toHex(self.client.ciphering.systemTitle))
+            # print("Authentication key: " + GXCommon.toHex(self.client.ciphering.authenticationKey))
+            # print("Block cipher key: " + GXCommon.toHex(self.client.ciphering.blockCipherKey))
             if self.client.ciphering.dedicatedKey:
                 print("Dedicated key: " + GXCommon.toHex(self.client.ciphering.dedicatedKey))
         self.updateFrameCounter()
