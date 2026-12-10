@@ -199,6 +199,7 @@ def loop_after_exception(count, connect, counter_number, device_type,
             setting.media.close()
             break
         except Exception as e:
+            reader.disconnect()
             setting.media.close()
             i += 1
             if i == 5:
