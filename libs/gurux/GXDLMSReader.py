@@ -14,7 +14,7 @@ from gurux_dlms.enums import InterfaceType, ObjectType, Authentication, Conforma
 from gurux_dlms.objects import GXDLMSObject, GXDLMSObjectCollection, GXDLMSData, GXDLMSRegister, \
     GXDLMSDemandRegister, GXDLMSProfileGeneric, GXDLMSExtendedRegister, GXDLMSDisconnectControl, \
     GXDLMSActivityCalendar, GXDLMSDayProfile, GXDLMSWeekProfile, GXDLMSSeasonProfile, GXDLMSDayProfileAction, \
-    GXDLMSScriptTable, GXDLMSSpecialDaysTable
+    GXDLMSScriptTable, GXDLMSSpecialDaysTable, GXDLMSClock
 from gurux_net import GXNet
 
 
@@ -738,7 +738,7 @@ class GXDLMSReader(GXDLMSDisconnectControl):
                             "21:00:00", "22:00:00", "23:00:00"]
         # Tariff selectors
         if selectors is None:
-            selectors = [1, 2, 3, 4]
+            selectors = [1, 2, 3, 4, 5, 6, 7, 8]
         for day in range(day_count):
             # Cycle for adding the id of the days
             calendar.dayProfileTablePassive.append(GXDLMSDayProfile())
@@ -794,11 +794,12 @@ class GXDLMSReader(GXDLMSDisconnectControl):
         # If the names of the weeks are not specified
         if not week_names:
             # Create array with weeks names
-            week_names = ['week1', 'Week2', 'week3', 'week4']
+            week_names = ['week1', 'Week2', 'week3', 'week4', 'week5', 'Week6', 'week7', 'week8', 'week9', 'Week10',
+                          'week11', 'week12']
         for week in range(week_count):
             # If the weekly rate is not specified
             if not dayIds:
-                dayIds = [random.choice(range(1, 5)) for i in range(7)]
+                dayIds = [1] * 7
             # We writing a new week and give it a name
             calendar.weekProfileTablePassive.append(GXDLMSWeekProfile())
             calendar.weekProfileTablePassive[week].name = self.to_ascii(week_names[week])
@@ -807,13 +808,18 @@ class GXDLMSReader(GXDLMSDisconnectControl):
     # add new week to week profile
 
     def add_season_profile(self, calendar, season_count, start_time=None):
+        year = self.read(GXDLMSClock('0.0.1.0.0.255'), 2).value.year
+
         calendar.seasonProfilePassive = []
         # Season names
-        season_names = ['season1', 'Season2', '3Season', 'SEASON4']
+        season_names = ['season1', 'Season2', '3Season', 'SEASON4', 'season5', 'Season6', '7Season', 'SEASON8',
+                        'season9', 'Season10', '11Season', 'SEASON12']
         if not start_time:
             # Starts time seasons
-            start_time = ["01.01.2023 00:00:00", "02.06.2023 00:00:00",
-                          "03.09.2023 00:00:00", "04.12.2023 00:00:00"]
+            start_time = [f"01.01.{year} 00:00:00", f"02.02.{year} 00:00:00", f"03.03.{year} 00:00:00",
+                          f"04.04.{year} 00:00:00", f"07.05.{year} 00:00:00", f"08.06.{year} 00:00:00",
+                          f"15.07.{year} 00:00:00", f"19.08.{year} 00:00:00", f"21.09.{year} 00:00:00",
+                          f"25.10.{year} 00:00:00", f"26.11.{year} 00:00:00", f"27.12.{year} 00:00:00"]
         # The cycle of filling the seasons
         for season in range(season_count):
             calendar.seasonProfilePassive.append(GXDLMSSeasonProfile())
