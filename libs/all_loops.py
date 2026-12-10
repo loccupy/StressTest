@@ -186,7 +186,10 @@ def loop_after_exception(count, connect, counter_number, device_type,
             reader.initializeConnection()
             assert reader.deviceType == device_type
             if interruptible_sleep(10, should_stop):
-                setting.media.close()
+                try:
+                    reader.close()
+                except Exception:
+                    pass
                 break
             time_for_success = read_and_write_logs(reader, counter_number, count,
                                                    sleep_time_after_disconnect,
@@ -195,12 +198,16 @@ def loop_after_exception(count, connect, counter_number, device_type,
             message_in_out(
                 f'>> Удачное соединение после {i}-го неудачного. Реальное время: {time_for_success}')
 
-            reader.disconnect()
-            setting.media.close()
+            try:
+                reader.close()
+            except Exception:
+                pass
             break
         except Exception as e:
-            reader.disconnect()
-            setting.media.close()
+            try:
+                reader.close()
+            except Exception:
+                pass
             i += 1
             if i == 5:
                 time_5 = str(datetime.datetime.now().replace(microsecond=0))
@@ -247,23 +254,33 @@ def slave_counter_loop(connect, i, count, sleep_time_after_disconnect,
                                                    sleep_time_after_disconnect,
                                                    sleep_time_after_reconnect)
             i = 0
-            reader.disconnect()
-            setting.media.close()
+            try:
+                reader.close()
+            except Exception:
+                pass
         else:
             if reader.deviceType != device_type:
                 write_file(f'>> ТИП СЧЕТЧИКА НЕ СООТВЕТСТВУЕТ\n'
                            f'___________________________________________________________\n\n')
-                reader.close()
+                try:
+                    reader.close()
+                except Exception:
+                    pass
                 raise Exception("ТИП СЧЕТЧИКА НЕ СООТВЕТСТВУЕТ")
 
             read_and_write_logs(reader, counter_number, count,
                                 sleep_time_after_disconnect, sleep_time_after_reconnect)
 
-            reader.disconnect()
-            setting.media.close()
+            try:
+                reader.close()
+            except Exception:
+                pass
             return i
     except Exception:
-        setting.media.close()
+        try:
+            reader.close()
+        except Exception:
+            pass
         raise
 
 
